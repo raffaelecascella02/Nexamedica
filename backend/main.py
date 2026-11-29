@@ -225,7 +225,24 @@ def delete_prestazione(id_prestazione: int, db: Session = Depends(get_db), curre
 #region PRENOTAZIONE
 # Rotta per leggere tutte le prenotazioni presenti a sistema
 @app.get("/prenotazioni/", response_model=list[schemas.PrenotazioneResponse])
-def lista_prenotazioni(db: Session=Depends(get_db), current_user: models.Account = Depends(security.require_roles(models.RuoloUtente.admin, models.RuoloUtente.medico))):
+def lista_prenotazioni(
+    db: Session = Depends(get_db),
+    current_user: models.Account = Depends(
+        security.require_roles(
+            models.RuoloUtente.admin,
+            models.RuoloUtente.medico,
+            models.RuoloUtente.paziente
+            )
+        )
+    ):
+    if cast(models.RuoloUtente, current_user.ruolo) == models.RuoloUtente.paziente:
+        return db.query(models.Prenotazione).filter(
+            models.Prenotazione.id_paziente == current_user.id_account
+        ).all()
+    if cast(models.RuoloUtente, current_user.ruolo) == models.RuoloUtente.medico:
+        return db.query(models.Prenotazione).filter(
+            models.Prenotazione.id_medico == current_user.id_account
+        ).all()
     return crud.get_prenotazioni(db)
 
 # Rotta per leggere i dati di una singola prenotazione presente a DB
@@ -325,7 +342,33 @@ def delete_prenotazione(id_prenotazione: int, db: Session = Depends(get_db), cur
 #region REFERTO
 # Rotta per leggere tutti i referti presenti a sistema (con paginazione)
 @app.get("/referti/", response_model=list[schemas.RefertoResponse])
-def lista_referti(skip: int = 0, amount: int = 100, db: Session = Depends(get_db), current_user: models.Account = Depends(security.require_roles(models.RuoloUtente.medico))):
+def lista_referti(
+    skip: int = 0,
+    amount: int = 100,
+    db: Session = Depends(get_db),
+    current_user: models.Account = Depends(
+        security.require_roles(
+            models.RuoloUtente.admin,
+            models.RuoloUtente.medico,
+            models.RuoloUtente.paziente
+            )
+        )
+    ):
+
+    if cast(models.RuoloUtente, current_user.ruolo) == models.RuoloUtente.paziente:
+        return (
+            db.query(models.Referto)
+            .join(models.Prenotazione)
+            .filter(models.Prenotazione.id_paziente == current_user.id_account)
+            .all()
+        )
+    if cast(models.RuoloUtente, current_user.ruolo) == models.RuoloUtente.medico:
+        return (
+            db.query(models.Referto)
+            .join(models.Prenotazione)
+            .filter(models.Prenotazione.id_medico == current_user.id_account)
+            .all()
+        )
     return crud.get_referti(db, skip, amount)
 
 # Rotta per leggere un singolo referto tramite ID
