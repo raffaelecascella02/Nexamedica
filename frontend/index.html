@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Nexamedica — Accesso Portale Clinico</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="d-flex align-items-center justify-content-center min-vh-100 py-4 px-3">
+
+    <div class="card shadow-sm auth-card p-4">
+        <!-- Intestazione Brand -->
+        <div class="text-center mb-4">
+            <div class="brand-icon mb-2">
+                <i class="bi bi-heart-pulse-fill"></i>
+            </div>
+            <h3 class="fw-bold mb-0">Nexamedica</h3>
+            <p class="text-muted small mb-0">Portale Sanitario Digitale</p>
+        </div>
+
+        <!-- Area Messaggi (errori / conferme) -->
+        <div id="alertBox" class="alert d-none" role="alert"></div>
+
+        <!-- Tab Login / Registrazione -->
+        <ul class="nav nav-pills nav-fill mb-4" id="authTabs" role="tablist">
+            <li class="nav-item" role="presentation">
+                <button class="nav-link active fw-semibold" id="login-tab" data-bs-toggle="pill" data-bs-target="#login-pane" type="button" role="tab">
+                    <i class="bi bi-box-arrow-in-right me-1"></i> Accedi
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link fw-semibold" id="register-tab" data-bs-toggle="pill" data-bs-target="#register-pane" type="button" role="tab">
+                    <i class="bi bi-person-plus me-1"></i> Registrati (Paziente)
+                </button>
+            </li>
+        </ul>
+
+        <div class="tab-content">
+            <!-- FORM LOGIN -->
+            <div class="tab-pane fade show active" id="login-pane" role="tabpanel">
+                <form id="loginForm">
+                    <div class="mb-3">
+                        <label for="loginEmail" class="form-label">Email</label>
+                        <input type="email" class="form-control" id="loginEmail" placeholder="es. luca.verdi@email.it" required>
+                    </div>
+                    <div class="mb-4">
+                        <label for="loginPassword" class="form-label">Password</label>
+                        <input type="password" class="form-control" id="loginPassword" placeholder="••••••••" required>
+                    </div>
+                    <button type="submit" class="btn btn-nexa w-100 py-2 fw-semibold">
+                        Accedi al portale
+                    </button>
+                </form>
+            </div>
+
+            <!-- FORM REGISTRAZIONE PAZIENTE -->
+            <div class="tab-pane fade" id="register-pane" role="tabpanel">
+                <form id="registerForm">
+                    <div class="row g-2 mb-2">
+                        <div class="col-md-6">
+                            <label for="regNome" class="form-label small">Nome</label>
+                            <input type="text" class="form-control form-control-sm" id="regNome" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="regCognome" class="form-label small">Cognome</label>
+                            <input type="text" class="form-control form-control-sm" id="regCognome" required>
+                        </div>
+                    </div>
+
+                    <div class="row g-2 mb-2">
+                        <div class="col-md-8">
+                            <label for="regCF" class="form-label small">Codice Fiscale</label>
+                            <input type="text" class="form-control form-control-sm text-uppercase" id="regCF" maxlength="16" placeholder="16 caratteri" required>
+                        </div>
+                        <div class="col-md-4">
+                            <label for="regSesso" class="form-label small">Sesso</label>
+                            <select class="form-select form-select-sm" id="regSesso" required>
+                                <option value="M">M</option>
+                                <option value="F">F</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="mb-2">
+                        <label for="regResidenza" class="form-label small">Indirizzo di residenza</label>
+                        <input type="text" class="form-control form-control-sm" id="regResidenza" required>
+                    </div>
+
+                    <div class="mb-2">
+                        <label for="regDomicilio" class="form-label small">Indirizzo di domicilio</label>
+                        <input type="text" class="form-control form-control-sm" id="regDomicilio" required>
+                    </div>
+
+                    <div class="row g-2 mb-2">
+                        <div class="col-md-6">
+                            <label for="regTelefono" class="form-label small">Telefono</label>
+                            <input type="tel" class="form-control form-control-sm" id="regTelefono" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="regEmail" class="form-label small">Email</label>
+                            <input type="email" class="form-control form-control-sm" id="regEmail" required>
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="regPassword" class="form-label small">Password</label>
+                        <input type="password" class="form-control form-control-sm" id="regPassword" required>
+                    </div>
+
+                    <button type="submit" class="btn btn-nexa w-100 py-2 fw-semibold">
+                        Crea account paziente
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="js/auth.js"></script>
+</body>
+</html>

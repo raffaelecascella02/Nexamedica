@@ -1,0 +1,49 @@
+:root {
+    --nexa-primary: #0d6e8a;
+    --nexa-primary-dark: #095268;
+    --nexa-bg: #f4f7f9;
+}
+
+body {
+    background-color: var(--nexa-bg);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+.auth-card {
+    max-width: 520px;
+    width: 100%;
+    border: none;
+    border-radius: 14px;
+}
+
+.brand-icon {
+    width: 48px;
+    height: 48px;
+    background-color: var(--nexa-primary);
+    color: #fff;
+    border-radius: 12px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.5rem;
+}
+
+.btn-nexa {
+    background-color: var(--nexa-primary);
+    border-color: var(--nexa-primary);
+    color: #fff;
+}
+
+.btn-nexa:hover {
+    background-color: var(--nexa-primary-dark);
+    border-color: var(--nexa-primary-dark);
+    color: #fff;
+}
+
+.nav-pills .nav-link.active {
+    background-color: var(--nexa-primary);
+}
+
+.nav-pills .nav-link {
+    color: var(--nexa-primary);
+}
