@@ -130,11 +130,12 @@ class PrenotazioneBase(BaseModel):
     id_prestazione: int = Field(..., gt=0)
     data_prenotazione: date
     data_appuntamento: date
-    luogo: NonEmptyStr
     stato_visita: StatoVisita
     stato_pagamento: StatoPagamento
 
 class PrenotazioneCreate(PrenotazioneBase):
+    luogo: Optional[NonEmptyStr] = None
+
     @field_validator("data_appuntamento")
     @classmethod
     def valida_data_futura(cls, data_inserita: date) -> date:

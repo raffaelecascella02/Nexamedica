@@ -174,7 +174,6 @@ document.getElementById("prenotazioneForm").addEventListener("submit", async (e)
         id_prestazione: Number(document.getElementById("selectPrestazione").value),
         data_prenotazione: oggi,
         data_appuntamento: document.getElementById("inputDataAppuntamento").value,
-        luogo: document.getElementById("inputLuogo").value.trim(),
         stato_visita: "Programmata",
         stato_pagamento: "Da saldare"
     };

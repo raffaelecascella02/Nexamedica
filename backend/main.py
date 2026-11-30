@@ -313,6 +313,9 @@ def create_prenotazione(prenotazione: schemas.PrenotazioneCreate, db: Session = 
     if db_duplicata:
         raise HTTPException(status_code=400, detail="Prenotazione già presente per questa data.")
 
+    if not prenotazione.luogo or cast(models.RuoloUtente, current_user.ruolo) == models.RuoloUtente.paziente:
+        prenotazione.luogo = f"Reparto {db_medico.reparto}"
+
     return crud.create_prenotazione(db, prenotazione, cast(float, db_prestazione.costo_base))
 
 # Rotta per modificare una prenotazione
