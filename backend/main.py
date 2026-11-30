@@ -288,14 +288,21 @@ def create_prenotazione(prenotazione: schemas.PrenotazioneCreate, db: Session = 
     
     if not crud.get_paziente(db, prenotazione.id_paziente):
         raise HTTPException(status_code=404, detail="ID paziente non presente a sistema")
-    
-    if not crud.get_medico(db, prenotazione.id_medico):
+
+    db_medico = crud.get_medico(db, prenotazione.id_medico)
+    if not db_medico:
         raise HTTPException(status_code=404, detail="ID medico non presente a sistema")
     
     db_prestazione = crud.get_prestazione(db, prenotazione.id_prestazione)
     if not db_prestazione:
         raise HTTPException(status_code=404, detail="ID prestazione non presente a sistema")
 
+    if cast(str, db_medico.specializzazione) != cast(str, db_prestazione.specializzazione):
+        raise HTTPException(
+            status_code=400,
+            detail=f"Il medico selezionato ({db_medico.specializzazione}) non è abilitato per questa prestazione ({db_prestazione.specializzazione})."
+        )
+    
     db_duplicata = crud.get_prenotazione_duplicata(
         db,
         prenotazione.id_paziente,

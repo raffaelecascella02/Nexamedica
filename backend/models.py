@@ -98,6 +98,7 @@ class CatalogoPrestazioni(Base):
     id_prestazione = Column(Integer, primary_key=True)
     nome_visita = Column(String, nullable=False, index=True)
     costo_base = Column(Float, nullable=False)
+    specializzazione = Column(String, nullable=False)
 #endregion 
 
 #region PRENOTAZIONE 

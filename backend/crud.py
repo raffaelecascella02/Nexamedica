@@ -152,7 +152,8 @@ def delete_medico_by_matricola(db: Session, matricola: str):
 def create_prestazione(db: Session, catalogo_prestazioni: schemas.CatalogoPrestazioniCreate):
     db_catalogo = models.CatalogoPrestazioni(
         nome_visita = catalogo_prestazioni.nome_visita,
-        costo_base = catalogo_prestazioni.costo_base
+        costo_base = catalogo_prestazioni.costo_base,
+        specializzazione= catalogo_prestazioni.specializzazione
     )
 
     db.add(db_catalogo)

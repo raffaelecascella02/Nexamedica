@@ -108,6 +108,7 @@ class AmministratoreResponse(AmministratoreBase):
 class CatalogoPrestazioniBase(BaseModel):
     nome_visita: NonEmptyStr
     costo_base: float = Field(..., gt=0)
+    specializzazione: NonEmptyStr
 
 class CatalogoPrestazioniCreate(CatalogoPrestazioniBase):
     pass
@@ -119,6 +120,7 @@ class CatalogoPrestazioniResponse(CatalogoPrestazioniBase):
 class CatalogoPrestazioniUpdate(BaseModel):
     nome_visita: Optional[NonEmptyStr] = None
     costo_base: Optional[float] = Field(None, gt=0)
+    specializzazione: Optional[NonEmptyStr] = None
 #endregion
 
 #region PRENOTAZIONE

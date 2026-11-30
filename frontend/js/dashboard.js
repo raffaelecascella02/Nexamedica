@@ -7,6 +7,8 @@ if (!token) {
 }
 
 let currentUser = null;
+let prestazioniCache = [];
+let mediciCache = [];
 
 // Helper centralizzato per chiamate autenticate con JWT
 async function apiFetch(endpoint, options = {}) {
@@ -42,6 +44,31 @@ function showAlert(message, type = "danger") {
     box.textContent = message;
     box.className = `alert alert-${type}`;
 }
+
+// Filtra i medici in base alla specializzazione della prestazione selezionata
+function aggiornaSelectMedici() {
+    const idPrestazione = Number(document.getElementById("selectPrestazione").value);
+    const prestazione = prestazioniCache.find(p => p.id_prestazione === idPrestazione);
+    const selectMedico = document.getElementById("selectMedico");
+
+    if (!prestazione) {
+        selectMedico.innerHTML = `<option value="">Nessun medico disponibile</option>`;
+        return;
+    }
+
+    const mediciAbilitati = mediciCache.filter(m => m.specializzazione === prestazione.specializzazione);
+
+    if (!mediciAbilitati.length) {
+        selectMedico.innerHTML = `<option value="">Nessuno specialista in ${prestazione.specializzazione}</option>`;
+        return;
+    }
+
+    selectMedico.innerHTML = mediciAbilitati.map(m =>
+        `<option value="${m.id_medico}">Dr. ${m.nome} ${m.cognome} — ${m.specializzazione}</option>`
+    ).join("");
+}
+
+document.getElementById("selectPrestazione").addEventListener("change", aggiornaSelectMedici);
 
 // Logout
 document.getElementById("logoutBtn").addEventListener("click", () => {
@@ -114,10 +141,13 @@ async function loadPazienteData() {
         }
 
         // 3. Catalogo Prestazioni + Select del form
+        prestazioniCache = prestazioni;
+        mediciCache = medici;
+
         const catBody = document.getElementById("catalogoBody");
         catBody.innerHTML = prestazioni.map(pr => `
             <tr>
-                <td>${pr.nome_visita}</td>
+                <td>${pr.nome_visita} <span class="badge bg-light text-dark border ms-1">${pr.specializzazione}</span></td>
                 <td>€ ${Number(pr.costo_base).toFixed(2)}</td>
             </tr>
         `).join("");
@@ -126,9 +156,7 @@ async function loadPazienteData() {
             `<option value="${pr.id_prestazione}">${pr.nome_visita} (€ ${Number(pr.costo_base).toFixed(2)})</option>`
         ).join("");
 
-        document.getElementById("selectMedico").innerHTML = medici.map(m =>
-            `<option value="${m.id_medico}">Dr. ${m.nome} ${m.cognome} — ${m.specializzazione}</option>`
-        ).join("");
+        aggiornaSelectMedici();
 
     } catch (err) {
         showAlert(`Errore nel caricamento dei dati: ${err.message}`);

@@ -88,10 +88,10 @@ MEDICI = [
 ]
 
 PRESTAZIONI = [
-    {"nome_visita": "Visita Cardiologica", "costo_base": 120.0},
-    {"nome_visita": "Visita Dermatologica", "costo_base": 90.0},
-    {"nome_visita": "Visita Ortopedica", "costo_base": 80.0},
-    {"nome_visita": "Elettrocardiogramma (ECG)", "costo_base": 50.0},
+    {"nome_visita": "Visita Cardiologica", "costo_base": 120.0, "specializzazione": "Cardiologia"},
+    {"nome_visita": "Visita Dermatologica", "costo_base": 90.0, "specializzazione": "Dermatologia"},
+    {"nome_visita": "Visita Ortopedica", "costo_base": 80.0, "specializzazione": "Ortopedia"},
+    {"nome_visita": "Elettrocardiogramma (ECG)", "costo_base": 50.0, "specializzazione": "Cardiologia"},
 ]
 
 
