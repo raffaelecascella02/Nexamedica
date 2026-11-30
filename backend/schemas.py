@@ -135,7 +135,14 @@ class PrenotazioneBase(BaseModel):
     stato_pagamento: StatoPagamento
 
 class PrenotazioneCreate(PrenotazioneBase):
-    pass
+    @field_validator("data_appuntamento")
+    @classmethod
+    def valida_data_futura(cls, data_inserita: date) -> date:
+        if data_inserita <= date.today():
+            raise ValueError("La prenotazione richiede almeno un giorno di preavviso.")
+        if data_inserita.weekday() >= 5:
+            raise ValueError("Il poliambulatorio è chiuso il sabato e la domenica.")
+        return data_inserita
 
 class PrenotazioneResponse(PrenotazioneBase):
     id_prenotazione: int

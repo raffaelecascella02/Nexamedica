@@ -193,4 +193,8 @@ document.getElementById("prenotazioneForm").addEventListener("submit", async (e)
     }
 });
 
+const domani = new Date();
+domani.setDate(domani.getDate() + 1);
+document.getElementById("inputDataAppuntamento").setAttribute("min", domani.toISOString().split("T")[0]);
+
 initDashboard();
