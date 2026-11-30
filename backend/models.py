@@ -14,6 +14,7 @@ class Sesso(str, enum.Enum):
     altro = "Altro"
 
 class StatoVisita(str, enum.Enum):
+    in_attesa = "In attesa"
     programmata = "Programmata"
     completata = "Completata"
     cancellata = "Cancellata"

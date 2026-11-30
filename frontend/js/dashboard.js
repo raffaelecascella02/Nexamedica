@@ -45,6 +45,23 @@ function showAlert(message, type = "danger") {
     box.className = `alert alert-${type}`;
 }
 
+function getBadgeClass(stato) {
+    switch (stato) {
+        case "In attesa":
+        case "Da saldare":
+            return "bg-warning text-dark";
+        case "Programmata":
+            return "bg-info text-dark";
+        case "Completata":
+        case "Saldato":
+            return "bg-success";
+        case "Annullata":
+            return "bg-danger";
+        default:
+            return "bg-secondary";
+    }
+}
+
 // Filtra i medici in base alla specializzazione della prestazione selezionata
 function aggiornaSelectMedici() {
     const idPrestazione = Number(document.getElementById("selectPrestazione").value);
@@ -118,8 +135,8 @@ async function loadPazienteData() {
                     <td>#${p.id_prenotazione}</td>
                     <td>${p.data_appuntamento}</td>
                     <td>${p.luogo}</td>
-                    <td><span class="badge bg-info text-dark">${p.stato_visita}</span></td>
-                    <td><span class="badge bg-warning text-dark">${p.stato_pagamento}</span></td>
+                    <td><span class="badge ${getBadgeClass(p.stato_visita)}">${p.stato_visita}</span></td>
+                    <td><span class="badge ${getBadgeClass(p.stato_pagamento)}">${p.stato_pagamento}</span></td>
                     <td>€ ${Number(p.costo_applicato).toFixed(2)}</td>
                 </tr>
             `).join("");
@@ -174,7 +191,7 @@ document.getElementById("prenotazioneForm").addEventListener("submit", async (e)
         id_prestazione: Number(document.getElementById("selectPrestazione").value),
         data_prenotazione: oggi,
         data_appuntamento: document.getElementById("inputDataAppuntamento").value,
-        stato_visita: "Programmata",
+        stato_visita: "In attesa",
         stato_pagamento: "Da saldare"
     };
 
