@@ -330,6 +330,9 @@ def update_prenotazione(id_prenotazione: int, dati_aggiornamento: schemas.Prenot
     if not db_prenotazione:
         raise HTTPException(status_code=404, detail="ID prenotazione non presente a sistema.")
 
+    if cast(models.RuoloUtente, current_user.ruolo) == models.RuoloUtente.medico and cast(int, db_prenotazione.id_medico) != cast(int, current_user.id_account):
+        raise HTTPException(status_code=403, detail="Non puoi modificare la prenotazione di un altro medico.")
+
     if dati_aggiornamento.costo_applicato is not None:
         db_prestazione = crud.get_prestazione(db, cast(int, db_prenotazione.id_prestazione))
         if db_prestazione and dati_aggiornamento.costo_applicato > cast(float, db_prestazione.costo_base):
@@ -339,7 +342,6 @@ def update_prenotazione(id_prenotazione: int, dati_aggiornamento: schemas.Prenot
             )
 
     return crud.update_prenotazione(db, id_prenotazione, dati_aggiornamento)
-
 # Rotta per cancellare una prenotazione presente nel sistema
 @app.delete("/prenotazioni/{id_prenotazione}", response_model=schemas.PrenotazioneResponse)
 def delete_prenotazione(id_prenotazione: int, db: Session = Depends(get_db), current_user: models.Account = Depends(security.require_roles(models.RuoloUtente.admin, models.RuoloUtente.paziente))):
@@ -424,13 +426,24 @@ def lista_referti_by_data(data_emissione: date, db: Session = Depends(get_db), c
 # Rotta per creare un nuovo referto
 @app.post("/referti/", response_model=schemas.RefertoResponse, status_code=201)
 def create_referto(referto: schemas.RefertoCreate, db: Session = Depends(get_db), current_user: models.Account = Depends(security.require_roles(models.RuoloUtente.medico))):
-    if not crud.get_prenotazione(db, referto.id_prenotazione):
+    db_prenotazione = crud.get_prenotazione(db, referto.id_prenotazione)
+    if not db_prenotazione:
         raise HTTPException(status_code=404, detail="ID prenotazione non presente a sistema.")
+
+    if cast(int, db_prenotazione.id_medico) != cast(int, current_user.id_account):
+        raise HTTPException(status_code=403, detail="Non puoi emettere un referto per la prenotazione di un altro medico.")
+
+    if cast(models.StatoVisita, db_prenotazione.stato_visita) != models.StatoVisita.programmata:
+        raise HTTPException(status_code=400, detail="Puoi emettere un referto solo per una visita in stato 'Programmata'.")
 
     if crud.get_referto_by_id_prenotazione(db, referto.id_prenotazione):
         raise HTTPException(status_code=400, detail="Referto già presente per questa prenotazione.")
 
-    return crud.create_referto(db, referto)
+    nuovo_referto = crud.create_referto(db, referto)
+    db_prenotazione.stato_visita = models.StatoVisita.completata  # type: ignore
+    db.commit()
+
+    return nuovo_referto
 
 # Rotta per modificare un referto esistente
 @app.patch("/referti/{id_referto}", response_model=schemas.RefertoResponse)
