@@ -55,7 +55,7 @@ function getBadgeClass(stato) {
         case "Completata":
         case "Saldato":
             return "bg-success";
-        case "Annullata":
+        case "Cancellata":
             return "bg-danger";
         default:
             return "bg-secondary";
@@ -107,6 +107,7 @@ async function initDashboard() {
             await loadPazienteData();
         } else if (currentUser.ruolo === "medico") {
             document.getElementById("medicoSection").classList.remove("d-none");
+            await loadMedicoData();
         } else if (currentUser.ruolo === "admin") {
             document.getElementById("adminSection").classList.remove("d-none");
         }
@@ -115,7 +116,8 @@ async function initDashboard() {
     }
 }
 
-// Carica i dati della Vista Paziente
+// ==================== VISTA PAZIENTE ====================
+
 async function loadPazienteData() {
     try {
         const [prenotazioni, referti, prestazioni, medici] = await Promise.all([
@@ -180,7 +182,7 @@ async function loadPazienteData() {
     }
 }
 
-// Invio nuova prenotazione
+// Invio nuova prenotazione (Paziente)
 document.getElementById("prenotazioneForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     const oggi = new Date().toISOString().split("T")[0];
@@ -206,6 +208,138 @@ document.getElementById("prenotazioneForm").addEventListener("submit", async (e)
         await loadPazienteData();
     } catch (err) {
         showAlert(`Errore prenotazione: ${err.message}`);
+    }
+});
+
+// ==================== VISTA MEDICO ====================
+
+async function loadMedicoData() {
+    try {
+        const [prenotazioni, referti, pazienti] = await Promise.all([
+            apiFetch("/prenotazioni/"),
+            apiFetch("/referti/"),
+            apiFetch("/pazienti/")
+        ]);
+
+        // Mappa ID -> Nome Cognome per mostrare il nome del paziente in tabella
+        const mappaPazienti = Object.fromEntries(
+            pazienti.map(pz => [pz.id_paziente, `${pz.nome} ${pz.cognome}`])
+        );
+
+        // 1. Tabella Appuntamenti del Medico
+        const prenBody = document.getElementById("medicoPrenotazioniBody");
+        if (!prenotazioni.length) {
+            prenBody.innerHTML = `<tr><td colspan="6" class="text-center text-muted py-3">Nessun appuntamento assegnato.</td></tr>`;
+        } else {
+            prenBody.innerHTML = prenotazioni.map(p => {
+                const nomePaziente = mappaPazienti[p.id_paziente] || `Paziente #${p.id_paziente}`;
+                let azioniHtml = `<span class="text-muted small">—</span>`;
+
+                if (p.stato_visita === "In attesa") {
+                    azioniHtml = `
+                        <button class="btn btn-success btn-sm me-1" onclick="aggiornaStatoVisita(${p.id_prenotazione}, 'Programmata')">
+                            <i class="bi bi-check-lg me-1"></i>Conferma
+                        </button>
+                        <button class="btn btn-outline-danger btn-sm" onclick="aggiornaStatoVisita(${p.id_prenotazione}, 'Cancellata')">
+                            <i class="bi bi-x-lg me-1"></i>Annulla
+                        </button>
+                    `;
+                } else if (p.stato_visita === "Programmata") {
+                    azioniHtml = `
+                        <button class="btn btn-primary btn-sm me-1" onclick="apriModaleReferto(${p.id_prenotazione})">
+                            <i class="bi bi-file-earmark-plus me-1"></i>Referto
+                        </button>
+                        <button class="btn btn-outline-danger btn-sm" title="Cancella appuntamento" onclick="aggiornaStatoVisita(${p.id_prenotazione}, 'Cancellata')">
+                            <i class="bi bi-x-lg"></i>
+                        </button>
+                    `;
+                }
+
+                return `
+                    <tr>
+                        <td>#${p.id_prenotazione}</td>
+                        <td>${nomePaziente}</td>
+                        <td>${p.data_appuntamento}</td>
+                        <td>${p.luogo}</td>
+                        <td><span class="badge ${getBadgeClass(p.stato_visita)}">${p.stato_visita}</span></td>
+                        <td>${azioniHtml}</td>
+                    </tr>
+                `;
+            }).join("");
+        }
+
+        // 2. Tabella Referti Emessi
+        const refBody = document.getElementById("medicoRefertiBody");
+        if (!referti.length) {
+            refBody.innerHTML = `<tr><td colspan="4" class="text-center text-muted py-3">Nessun referto emesso.</td></tr>`;
+        } else {
+            refBody.innerHTML = referti.map(r => `
+                <tr>
+                    <td>#${r.id_prenotazione}</td>
+                    <td>${r.data_emissione}</td>
+                    <td>${r.descrizione_sintomi || "<em>Nessuno</em>"}</td>
+                    <td>${r.diagnosi}</td>
+                </tr>
+            `).join("");
+        }
+    } catch (err) {
+        showAlert(`Errore nel caricamento dell'area medico: ${err.message}`);
+    }
+}
+
+// Conferma o Cancella una prenotazione (Medico)
+async function aggiornaStatoVisita(idPrenotazione, nuovoStato) {
+    if (nuovoStato === "Cancellata") {
+        const confermato = confirm(`Sei sicuro di voler cancellare la prenotazione #${idPrenotazione}? L'operazione non è reversibile.`);
+        if (!confermato) return;
+    }
+
+    try {
+        await apiFetch(`/prenotazioni/${idPrenotazione}`, {
+            method: "PATCH",
+            body: JSON.stringify({ stato_visita: nuovoStato })
+        });
+        showAlert(`Prenotazione #${idPrenotazione} aggiornata a "${nuovoStato}".`, "success");
+        await loadMedicoData();
+    } catch (err) {
+        showAlert(`Errore aggiornamento stato: ${err.message}`);
+    }
+}
+
+// Apre la modale per emettere il referto
+function apriModaleReferto(idPrenotazione) {
+    document.getElementById("refertoIdPrenotazione").value = idPrenotazione;
+    document.getElementById("refertoPrenotazioneLabel").textContent = idPrenotazione;
+    document.getElementById("inputSintomi").value = "";
+    document.getElementById("inputDiagnosi").value = "";
+
+    bootstrap.Modal.getOrCreateInstance(document.getElementById("nuovoRefertoModal")).show();
+}
+
+// Invio nuovo referto (Medico)
+document.getElementById("refertoForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const oggi = new Date().toISOString().split("T")[0];
+    const sintomi = document.getElementById("inputSintomi").value.trim();
+
+    const payload = {
+        id_prenotazione: Number(document.getElementById("refertoIdPrenotazione").value),
+        data_emissione: oggi,
+        descrizione_sintomi: sintomi || null,
+        diagnosi: document.getElementById("inputDiagnosi").value.trim()
+    };
+
+    try {
+        await apiFetch("/referti/", {
+            method: "POST",
+            body: JSON.stringify(payload)
+        });
+
+        bootstrap.Modal.getInstance(document.getElementById("nuovoRefertoModal")).hide();
+        showAlert("Referto emesso e visita completata con successo!", "success");
+        await loadMedicoData();
+    } catch (err) {
+        showAlert(`Errore emissione referto: ${err.message}`);
     }
 });
 

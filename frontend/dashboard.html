@@ -108,11 +108,60 @@
             </div>
         </section>
 
-        <!-- Placeholder per i prossimi step -->
+        <!-- ==================== VISTA MEDICO ==================== -->
         <section id="medicoSection" class="d-none">
-            <div class="alert alert-info">Vista <strong>Medico</strong> in costruzione (prossimo step).</div>
-        </section>
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h4 class="fw-bold mb-0">Area Medico</h4>
+            </div>
 
+            <!-- Appuntamenti assegnati -->
+            <div class="card shadow-sm border-0 mb-4">
+                <div class="card-header bg-white fw-semibold">
+                    <i class="bi bi-calendar2-week me-2 text-primary"></i>I miei appuntamenti
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>ID</th>
+                                <th>Paziente</th>
+                                <th>Data Appuntamento</th>
+                                <th>Luogo</th>
+                                <th>Stato Visita</th>
+                                <th>Azioni</th>
+                            </tr>
+                        </thead>
+                        <tbody id="medicoPrenotazioniBody">
+                            <tr><td colspan="6" class="text-center text-muted py-3">Caricamento...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Referti emessi -->
+            <div class="card shadow-sm border-0">
+                <div class="card-header bg-white fw-semibold">
+                    <i class="bi bi-file-earmark-medical me-2 text-success"></i>Referti emessi
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>ID Prenotazione</th>
+                                <th>Data Emissione</th>
+                                <th>Sintomi</th>
+                                <th>Diagnosi</th>
+                            </tr>
+                        </thead>
+                        <tbody id="medicoRefertiBody">
+                            <tr><td colspan="4" class="text-center text-muted py-3">Caricamento...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+        
+        <!-- Placeholder per i prossimi step -->
         <section id="adminSection" class="d-none">
             <div class="alert alert-info">Vista <strong>Admin</strong> in costruzione (prossimo step).</div>
         </section>
@@ -144,6 +193,35 @@
                     <div class="modal-footer">
                         <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Annulla</button>
                         <button type="submit" class="btn btn-nexa">Conferma Prenotazione</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODALE EMISSIONE REFERTO (MEDICO) -->
+    <div class="modal fade" id="nuovoRefertoModal" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold">Emetti Referto — Visita #<span id="refertoPrenotazioneLabel"></span></h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <form id="refertoForm">
+                    <input type="hidden" id="refertoIdPrenotazione">
+                    <div class="modal-body">
+                        <div class="mb-3">
+                            <label for="inputSintomi" class="form-label">Descrizione Sintomi (opzionale)</label>
+                            <textarea id="inputSintomi" class="form-control" rows="2" placeholder="Es. Dolore toracico lieve sotto sforzo..."></textarea>
+                        </div>
+                        <div class="mb-3">
+                            <label for="inputDiagnosi" class="form-label">Diagnosi</label>
+                            <textarea id="inputDiagnosi" class="form-control" rows="3" required placeholder="Inserisci la diagnosi clinica..."></textarea>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Annulla</button>
+                        <button type="submit" class="btn btn-success">Salva Referto e Completa Visita</button>
                     </div>
                 </form>
             </div>
