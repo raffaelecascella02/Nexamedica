@@ -316,6 +316,10 @@ def create_prenotazione(prenotazione: schemas.PrenotazioneCreate, db: Session = 
     if not prenotazione.luogo or cast(models.RuoloUtente, current_user.ruolo) == models.RuoloUtente.paziente:
         prenotazione.luogo = f"Reparto {db_medico.reparto}"
 
+    if cast(models.RuoloUtente, current_user.ruolo) == models.RuoloUtente.paziente:
+        prenotazione.stato_visita = models.StatoVisita.in_attesa
+        prenotazione.stato_pagamento = models.StatoPagamento.da_saldare
+
     return crud.create_prenotazione(db, prenotazione, cast(float, db_prestazione.costo_base))
 
 # Rotta per modificare una prenotazione
