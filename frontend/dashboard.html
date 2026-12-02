@@ -160,10 +160,87 @@
                 </div>
             </div>
         </section>
-        
-        <!-- Placeholder per i prossimi step -->
+
+    <!-- ==================== VISTA ADMIN ==================== -->
         <section id="adminSection" class="d-none">
-            <div class="alert alert-info">Vista <strong>Admin</strong> in costruzione (prossimo step).</div>
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h4 class="fw-bold mb-0">Area Amministrazione</h4>
+            </div>
+
+            <!-- KPI Riepilogo -->
+            <div class="row g-3 mb-4">
+                <div class="col-6 col-md-3">
+                    <div class="card shadow-sm border-0 text-center p-3">
+                        <div class="text-muted small">Prenotazioni Totali</div>
+                        <div id="kpiPrenotazioni" class="fs-3 fw-bold text-primary">-</div>
+                    </div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="card shadow-sm border-0 text-center p-3">
+                        <div class="text-muted small">Da Saldare</div>
+                        <div id="kpiDaSaldare" class="fs-3 fw-bold text-warning">-</div>
+                    </div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="card shadow-sm border-0 text-center p-3">
+                        <div class="text-muted small">Pazienti Registrati</div>
+                        <div id="kpiPazienti" class="fs-3 fw-bold text-success">-</div>
+                    </div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="card shadow-sm border-0 text-center p-3">
+                        <div class="text-muted small">Medici Attivi</div>
+                        <div id="kpiMedici" class="fs-3 fw-bold text-secondary">-</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tutte le prenotazioni (Gestione Pagamenti) -->
+            <div class="card shadow-sm border-0 mb-4">
+                <div class="card-header bg-white fw-semibold">
+                    <i class="bi bi-table me-2 text-primary"></i>Gestione Prenotazioni e Pagamenti
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>ID</th>
+                                <th>Paziente</th>
+                                <th>Medico</th>
+                                <th>Data</th>
+                                <th>Stato Visita</th>
+                                <th>Pagamento</th>
+                                <th>Costo</th>
+                                <th>Azioni</th>
+                            </tr>
+                        </thead>
+                        <tbody id="adminPrenotazioniBody">
+                            <tr><td colspan="8" class="text-center text-muted py-3">Caricamento...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Catalogo Prestazioni -->
+            <div class="card shadow-sm border-0">
+                <div class="card-header bg-white fw-semibold">
+                    <i class="bi bi-list-ul me-2 text-secondary"></i>Catalogo Prestazioni
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Prestazione</th>
+                                <th>Specializzazione</th>
+                                <th>Tariffa Base</th>
+                            </tr>
+                        </thead>
+                        <tbody id="adminCatalogoBody">
+                            <tr><td colspan="3" class="text-center text-muted py-3">Caricamento...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
         </section>
     </main>
 

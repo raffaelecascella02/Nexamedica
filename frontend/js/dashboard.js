@@ -110,6 +110,7 @@ async function initDashboard() {
             await loadMedicoData();
         } else if (currentUser.ruolo === "admin") {
             document.getElementById("adminSection").classList.remove("d-none");
+            await loadAdminData();
         }
     } catch (err) {
         showAlert(`Impossibile caricare il profilo: ${err.message}`);
@@ -342,6 +343,94 @@ document.getElementById("refertoForm").addEventListener("submit", async (e) => {
         showAlert(`Errore emissione referto: ${err.message}`);
     }
 });
+
+// ==================== VISTA ADMIN ====================
+
+async function loadAdminData() {
+    try {
+        const [prenotazioni, pazienti, medici, prestazioni] = await Promise.all([
+            apiFetch("/prenotazioni/"),
+            apiFetch("/pazienti/"),
+            apiFetch("/medici/"),
+            apiFetch("/prestazioni/")
+        ]);
+
+        // 1. Popola KPI
+        const daSaldareCount = prenotazioni.filter(
+            p => p.stato_pagamento === "Da saldare" && p.stato_visita !== "Cancellata"
+        ).length;
+
+        document.getElementById("kpiPrenotazioni").textContent = prenotazioni.length;
+        document.getElementById("kpiDaSaldare").textContent = daSaldareCount;
+        document.getElementById("kpiPazienti").textContent = pazienti.length;
+        document.getElementById("kpiMedici").textContent = medici.length;
+
+        // Mappe ID -> Nome Cognome
+        const mappaPazienti = Object.fromEntries(
+            pazienti.map(pz => [pz.id_paziente, `${pz.nome} ${pz.cognome}`])
+        );
+        const mappaMedici = Object.fromEntries(
+            medici.map(m => [m.id_medico, `Dr. ${m.nome} ${m.cognome}`])
+        );
+
+        // 2. Tabella Prenotazioni Globali
+        const prenBody = document.getElementById("adminPrenotazioniBody");
+        if (!prenotazioni.length) {
+            prenBody.innerHTML = `<tr><td colspan="8" class="text-center text-muted py-3">Nessuna prenotazione presente a sistema.</td></tr>`;
+        } else {
+            prenBody.innerHTML = prenotazioni.map(p => {
+                const nomePaziente = mappaPazienti[p.id_paziente] || `Paziente #${p.id_paziente}`;
+                const nomeMedico = mappaMedici[p.id_medico] || `Medico #${p.id_medico}`;
+
+                const azionePagamento = (p.stato_pagamento === "Da saldare" && p.stato_visita !== "Cancellata")
+                    ? `<button class="btn btn-success btn-sm" onclick="segnaSaldato(${p.id_prenotazione})">
+                           <i class="bi bi-cash-coin me-1"></i>Segna Saldato
+                       </button>`
+                    : `<span class="text-muted small">—</span>`;
+
+                return `
+                    <tr>
+                        <td>#${p.id_prenotazione}</td>
+                        <td>${nomePaziente}</td>
+                        <td>${nomeMedico}</td>
+                        <td>${p.data_appuntamento}</td>
+                        <td><span class="badge ${getBadgeClass(p.stato_visita)}">${p.stato_visita}</span></td>
+                        <td><span class="badge ${getBadgeClass(p.stato_pagamento)}">${p.stato_pagamento}</span></td>
+                        <td>€ ${Number(p.costo_applicato).toFixed(2)}</td>
+                        <td>${azionePagamento}</td>
+                    </tr>
+                `;
+            }).join("");
+        }
+
+        // 3. Tabella Catalogo Prestazioni
+        const catBody = document.getElementById("adminCatalogoBody");
+        catBody.innerHTML = prestazioni.map(pr => `
+            <tr>
+                <td>${pr.nome_visita}</td>
+                <td><span class="badge bg-light text-dark border">${pr.specializzazione}</span></td>
+                <td>€ ${Number(pr.costo_base).toFixed(2)}</td>
+            </tr>
+        `).join("");
+
+    } catch (err) {
+        showAlert(`Errore nel caricamento dell'area admin: ${err.message}`);
+    }
+}
+
+// Aggiorna lo stato di pagamento a 'Saldato' (Admin)
+async function segnaSaldato(idPrenotazione) {
+    try {
+        await apiFetch(`/prenotazioni/${idPrenotazione}`, {
+            method: "PATCH",
+            body: JSON.stringify({ stato_pagamento: "Saldato" })
+        });
+        showAlert(`Pagamento della prenotazione #${idPrenotazione} registrato come Saldato.`, "success");
+        await loadAdminData();
+    } catch (err) {
+        showAlert(`Errore aggiornamento pagamento: ${err.message}`);
+    }
+}
 
 const domani = new Date();
 domani.setDate(domani.getDate() + 1);
