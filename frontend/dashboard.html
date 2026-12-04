@@ -43,8 +43,21 @@
 
             <!-- Le mie prenotazioni -->
             <div class="card shadow-sm border-0 mb-4">
-                <div class="card-header bg-white fw-semibold">
-                    <i class="bi bi-calendar-check me-2 text-primary"></i>Le mie prenotazioni
+                <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <span class="fw-semibold"><i class="bi bi-calendar-check me-2 text-primary"></i>Le mie prenotazioni</span>
+                    <div class="d-flex flex-wrap gap-2">
+                        <select id="filtroStatoPaziente" class="form-select form-select-sm w-auto">
+                            <option value="">Tutti gli stati</option>
+                            <option value="In attesa">In attesa</option>
+                            <option value="Programmata">Programmata</option>
+                            <option value="Completata">Completata</option>
+                            <option value="Cancellata">Cancellata</option>
+                        </select>
+                        <input type="date" id="filtroDataPaziente" class="form-control form-control-sm w-auto">
+                        <button id="resetFiltriPaziente" class="btn btn-outline-secondary btn-sm" title="Azzera filtri">
+                            <i class="bi bi-arrow-counterclockwise"></i>
+                        </button>
+                    </div>
                 </div>
                 <div class="table-responsive">
                     <table class="table table-hover align-middle mb-0">
@@ -116,8 +129,21 @@
 
             <!-- Appuntamenti assegnati -->
             <div class="card shadow-sm border-0 mb-4">
-                <div class="card-header bg-white fw-semibold">
-                    <i class="bi bi-calendar2-week me-2 text-primary"></i>I miei appuntamenti
+                <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <span class="fw-semibold"><i class="bi bi-calendar2-week me-2 text-primary"></i>I miei appuntamenti</span>
+                    <div class="d-flex flex-wrap gap-2">
+                        <select id="filtroStatoMedico" class="form-select form-select-sm w-auto">
+                            <option value="">Tutti gli stati</option>
+                            <option value="In attesa">In attesa</option>
+                            <option value="Programmata">Programmata</option>
+                            <option value="Completata">Completata</option>
+                            <option value="Cancellata">Cancellata</option>
+                        </select>
+                        <input type="date" id="filtroDataMedico" class="form-control form-control-sm w-auto">
+                        <button id="resetFiltriMedico" class="btn btn-outline-secondary btn-sm" title="Azzera filtri">
+                            <i class="bi bi-arrow-counterclockwise"></i>
+                        </button>
+                    </div>
                 </div>
                 <div class="table-responsive">
                     <table class="table table-hover align-middle mb-0">
@@ -197,8 +223,21 @@
 
             <!-- Tutte le prenotazioni (Gestione Pagamenti) -->
             <div class="card shadow-sm border-0 mb-4">
-                <div class="card-header bg-white fw-semibold">
-                    <i class="bi bi-table me-2 text-primary"></i>Gestione Prenotazioni e Pagamenti
+                <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <span class="fw-semibold"><i class="bi bi-table me-2 text-primary"></i>Gestione Prenotazioni e Pagamenti</span>
+                    <div class="d-flex flex-wrap gap-2">
+                        <select id="filtroStatoAdmin" class="form-select form-select-sm w-auto">
+                            <option value="">Tutti gli stati</option>
+                            <option value="In attesa">In attesa</option>
+                            <option value="Programmata">Programmata</option>
+                            <option value="Completata">Completata</option>
+                            <option value="Cancellata">Cancellata</option>
+                        </select>
+                        <input type="date" id="filtroDataAdmin" class="form-control form-control-sm w-auto">
+                        <button id="resetFiltriAdmin" class="btn btn-outline-secondary btn-sm" title="Azzera filtri">
+                            <i class="bi bi-arrow-counterclockwise"></i>
+                        </button>
+                    </div>
                 </div>
                 <div class="table-responsive">
                     <table class="table table-hover align-middle mb-0">

@@ -9,6 +9,36 @@ if (!token) {
 let currentUser = null;
 let prestazioniCache = [];
 let mediciCache = [];
+let pazientePrenotazioniCache = [];
+let medicoPrenotazioniCache = [];
+let adminPrenotazioniCache = [];
+let mappaPazientiCache = {};
+let mappaMediciCache = {};
+
+function filtraPrenotazioni(lista, statoId, dataId) {
+    const stato = document.getElementById(statoId).value;
+    const data = document.getElementById(dataId).value;
+    return lista.filter(p => {
+        const matchStato = !stato || p.stato_visita === stato;
+        const matchData = !data || p.data_appuntamento === data;
+        return matchStato && matchData;
+    });
+}
+
+function renderPagamentoCell(prenotazione) {
+    if (prenotazione.stato_visita === "Cancellata") {
+        return `<span class="badge bg-secondary">Non dovuto</span>`;
+    }
+    return `<span class="badge ${getBadgeClass(prenotazione.stato_pagamento)}">${prenotazione.stato_pagamento}</span>`;
+}
+
+function renderCostoCell(prenotazione) {
+    const importo = `€ ${Number(prenotazione.costo_applicato).toFixed(2)}`;
+    if (prenotazione.stato_visita === "Cancellata") {
+        return `<span class="text-muted text-decoration-line-through">${importo}</span>`;
+    }
+    return importo;
+}
 
 // Helper centralizzato per chiamate autenticate con JWT
 async function apiFetch(endpoint, options = {}) {
@@ -129,21 +159,8 @@ async function loadPazienteData() {
         ]);
 
         // 1. Tabella Prenotazioni
-        const prenBody = document.getElementById("pazientePrenotazioniBody");
-        if (!prenotazioni.length) {
-            prenBody.innerHTML = `<tr><td colspan="6" class="text-center text-muted py-3">Nessuna prenotazione presente.</td></tr>`;
-        } else {
-            prenBody.innerHTML = prenotazioni.map(p => `
-                <tr>
-                    <td>#${p.id_prenotazione}</td>
-                    <td>${p.data_appuntamento}</td>
-                    <td>${p.luogo}</td>
-                    <td><span class="badge ${getBadgeClass(p.stato_visita)}">${p.stato_visita}</span></td>
-                    <td><span class="badge ${getBadgeClass(p.stato_pagamento)}">${p.stato_pagamento}</span></td>
-                    <td>€ ${Number(p.costo_applicato).toFixed(2)}</td>
-                </tr>
-            `).join("");
-        }
+        pazientePrenotazioniCache = prenotazioni;
+        renderPazientePrenotazioni();
 
         // 2. Tabella Referti
         const refBody = document.getElementById("pazienteRefertiBody");
@@ -223,53 +240,13 @@ async function loadMedicoData() {
         ]);
 
         // Mappa ID -> Nome Cognome per mostrare il nome del paziente in tabella
-        const mappaPazienti = Object.fromEntries(
+        mappaPazientiCache = Object.fromEntries(
             pazienti.map(pz => [pz.id_paziente, `${pz.nome} ${pz.cognome}`])
         );
+        medicoPrenotazioniCache = prenotazioni;
+        renderMedicoPrenotazioni();
 
-        // 1. Tabella Appuntamenti del Medico
-        const prenBody = document.getElementById("medicoPrenotazioniBody");
-        if (!prenotazioni.length) {
-            prenBody.innerHTML = `<tr><td colspan="6" class="text-center text-muted py-3">Nessun appuntamento assegnato.</td></tr>`;
-        } else {
-            prenBody.innerHTML = prenotazioni.map(p => {
-                const nomePaziente = mappaPazienti[p.id_paziente] || `Paziente #${p.id_paziente}`;
-                let azioniHtml = `<span class="text-muted small">—</span>`;
-
-                if (p.stato_visita === "In attesa") {
-                    azioniHtml = `
-                        <button class="btn btn-success btn-sm me-1" onclick="aggiornaStatoVisita(${p.id_prenotazione}, 'Programmata')">
-                            <i class="bi bi-check-lg me-1"></i>Conferma
-                        </button>
-                        <button class="btn btn-outline-danger btn-sm" onclick="aggiornaStatoVisita(${p.id_prenotazione}, 'Cancellata')">
-                            <i class="bi bi-x-lg me-1"></i>Annulla
-                        </button>
-                    `;
-                } else if (p.stato_visita === "Programmata") {
-                    azioniHtml = `
-                        <button class="btn btn-primary btn-sm me-1" onclick="apriModaleReferto(${p.id_prenotazione})">
-                            <i class="bi bi-file-earmark-plus me-1"></i>Referto
-                        </button>
-                        <button class="btn btn-outline-danger btn-sm" title="Cancella appuntamento" onclick="aggiornaStatoVisita(${p.id_prenotazione}, 'Cancellata')">
-                            <i class="bi bi-x-lg"></i>
-                        </button>
-                    `;
-                }
-
-                return `
-                    <tr>
-                        <td>#${p.id_prenotazione}</td>
-                        <td>${nomePaziente}</td>
-                        <td>${p.data_appuntamento}</td>
-                        <td>${p.luogo}</td>
-                        <td><span class="badge ${getBadgeClass(p.stato_visita)}">${p.stato_visita}</span></td>
-                        <td>${azioniHtml}</td>
-                    </tr>
-                `;
-            }).join("");
-        }
-
-        // 2. Tabella Referti Emessi
+        // Tabella Referti Emessi
         const refBody = document.getElementById("medicoRefertiBody");
         if (!referti.length) {
             refBody.innerHTML = `<tr><td colspan="4" class="text-center text-muted py-3">Nessun referto emesso.</td></tr>`;
@@ -365,45 +342,17 @@ async function loadAdminData() {
         document.getElementById("kpiPazienti").textContent = pazienti.length;
         document.getElementById("kpiMedici").textContent = medici.length;
 
-        // Mappe ID -> Nome Cognome
-        const mappaPazienti = Object.fromEntries(
+        // 2. Mappe + cache + rendering filtrato prenotazioni admin
+        mappaPazientiCache = Object.fromEntries(
             pazienti.map(pz => [pz.id_paziente, `${pz.nome} ${pz.cognome}`])
         );
-        const mappaMedici = Object.fromEntries(
+        mappaMediciCache = Object.fromEntries(
             medici.map(m => [m.id_medico, `Dr. ${m.nome} ${m.cognome}`])
         );
+        adminPrenotazioniCache = prenotazioni;
+        renderAdminPrenotazioni();
 
-        // 2. Tabella Prenotazioni Globali
-        const prenBody = document.getElementById("adminPrenotazioniBody");
-        if (!prenotazioni.length) {
-            prenBody.innerHTML = `<tr><td colspan="8" class="text-center text-muted py-3">Nessuna prenotazione presente a sistema.</td></tr>`;
-        } else {
-            prenBody.innerHTML = prenotazioni.map(p => {
-                const nomePaziente = mappaPazienti[p.id_paziente] || `Paziente #${p.id_paziente}`;
-                const nomeMedico = mappaMedici[p.id_medico] || `Medico #${p.id_medico}`;
-
-                const azionePagamento = (p.stato_pagamento === "Da saldare" && p.stato_visita !== "Cancellata")
-                    ? `<button class="btn btn-success btn-sm" onclick="segnaSaldato(${p.id_prenotazione})">
-                           <i class="bi bi-cash-coin me-1"></i>Segna Saldato
-                       </button>`
-                    : `<span class="text-muted small">—</span>`;
-
-                return `
-                    <tr>
-                        <td>#${p.id_prenotazione}</td>
-                        <td>${nomePaziente}</td>
-                        <td>${nomeMedico}</td>
-                        <td>${p.data_appuntamento}</td>
-                        <td><span class="badge ${getBadgeClass(p.stato_visita)}">${p.stato_visita}</span></td>
-                        <td><span class="badge ${getBadgeClass(p.stato_pagamento)}">${p.stato_pagamento}</span></td>
-                        <td>€ ${Number(p.costo_applicato).toFixed(2)}</td>
-                        <td>${azionePagamento}</td>
-                    </tr>
-                `;
-            }).join("");
-        }
-
-        // 3. Tabella Catalogo Prestazioni
+        // 3. Catalogo Prestazioni
         const catBody = document.getElementById("adminCatalogoBody");
         catBody.innerHTML = prestazioni.map(pr => `
             <tr>
@@ -431,6 +380,123 @@ async function segnaSaldato(idPrenotazione) {
         showAlert(`Errore aggiornamento pagamento: ${err.message}`);
     }
 }
+
+// ==================== RENDERING TABELLE FILTRATE ====================
+
+function renderPazientePrenotazioni() {
+    const filtrate = filtraPrenotazioni(pazientePrenotazioniCache, "filtroStatoPaziente", "filtroDataPaziente");
+    const prenBody = document.getElementById("pazientePrenotazioniBody");
+
+    if (!filtrate.length) {
+        prenBody.innerHTML = `<tr><td colspan="6" class="text-center text-muted py-3">Nessuna prenotazione trovata con i filtri selezionati.</td></tr>`;
+        return;
+    }
+
+    prenBody.innerHTML = filtrate.map(p => `
+        <tr>
+            <td>#${p.id_prenotazione}</td>
+            <td>${p.data_appuntamento}</td>
+            <td>${p.luogo}</td>
+            <td><span class="badge ${getBadgeClass(p.stato_visita)}">${p.stato_visita}</span></td>
+            <td>${renderPagamentoCell(p)}</td>
+            <td>${renderCostoCell(p)}</td>
+        </tr>
+    `).join("");
+}
+
+function renderMedicoPrenotazioni() {
+    const filtrate = filtraPrenotazioni(medicoPrenotazioniCache, "filtroStatoMedico", "filtroDataMedico");
+    const prenBody = document.getElementById("medicoPrenotazioniBody");
+
+    if (!filtrate.length) {
+        prenBody.innerHTML = `<tr><td colspan="6" class="text-center text-muted py-3">Nessun appuntamento trovato con i filtri selezionati.</td></tr>`;
+        return;
+    }
+
+    prenBody.innerHTML = filtrate.map(p => {
+        const nomePaziente = mappaPazientiCache[p.id_paziente] || `Paziente #${p.id_paziente}`;
+        let azioniHtml = `<span class="text-muted small">—</span>`;
+
+        if (p.stato_visita === "In attesa") {
+            azioniHtml = `
+                <button class="btn btn-success btn-sm me-1" onclick="aggiornaStatoVisita(${p.id_prenotazione}, 'Programmata')">
+                    <i class="bi bi-check-lg me-1"></i>Conferma
+                </button>
+                <button class="btn btn-outline-danger btn-sm" onclick="aggiornaStatoVisita(${p.id_prenotazione}, 'Cancellata')">
+                    <i class="bi bi-x-lg me-1"></i>Annulla
+                </button>
+            `;
+        } else if (p.stato_visita === "Programmata") {
+            azioniHtml = `
+                <button class="btn btn-primary btn-sm me-1" onclick="apriModaleReferto(${p.id_prenotazione})">
+                    <i class="bi bi-file-earmark-plus me-1"></i>Referto
+                </button>
+                <button class="btn btn-outline-danger btn-sm" title="Cancella appuntamento" onclick="aggiornaStatoVisita(${p.id_prenotazione}, 'Cancellata')">
+                    <i class="bi bi-x-lg"></i>
+                </button>
+            `;
+        }
+
+        return `
+            <tr>
+                <td>#${p.id_prenotazione}</td>
+                <td>${nomePaziente}</td>
+                <td>${p.data_appuntamento}</td>
+                <td>${p.luogo}</td>
+                <td><span class="badge ${getBadgeClass(p.stato_visita)}">${p.stato_visita}</span></td>
+                <td>${azioniHtml}</td>
+            </tr>
+        `;
+    }).join("");
+}
+
+function renderAdminPrenotazioni() {
+    const filtrate = filtraPrenotazioni(adminPrenotazioniCache, "filtroStatoAdmin", "filtroDataAdmin");
+    const prenBody = document.getElementById("adminPrenotazioniBody");
+
+    if (!filtrate.length) {
+        prenBody.innerHTML = `<tr><td colspan="8" class="text-center text-muted py-3">Nessuna prenotazione trovata con i filtri selezionati.</td></tr>`;
+        return;
+    }
+
+    prenBody.innerHTML = filtrate.map(p => {
+        const nomePaziente = mappaPazientiCache[p.id_paziente] || `Paziente #${p.id_paziente}`;
+        const nomeMedico = mappaMediciCache[p.id_medico] || `Dr. ${p.id_medico}`;
+
+        const azionePagamento = (p.stato_pagamento === "Da saldare" && p.stato_visita !== "Cancellata")
+            ? `<button class="btn btn-success btn-sm" onclick="segnaSaldato(${p.id_prenotazione})">
+                   <i class="bi bi-cash-coin me-1"></i>Segna Saldato
+               </button>`
+            : `<span class="text-muted small">—</span>`;
+
+        return `
+            <tr>
+                <td>#${p.id_prenotazione}</td>
+                <td>${nomePaziente}</td>
+                <td>${nomeMedico}</td>
+                <td>${p.data_appuntamento}</td>
+                <td><span class="badge ${getBadgeClass(p.stato_visita)}">${p.stato_visita}</span></td>
+                <td>${renderPagamentoCell(p)}</td>
+                <td>${renderCostoCell(p)}</td>
+                <td>${azionePagamento}</td>
+            </tr>
+        `;
+    }).join("");
+}
+
+[
+    ["filtroStatoPaziente", "filtroDataPaziente", "resetFiltriPaziente", renderPazientePrenotazioni],
+    ["filtroStatoMedico", "filtroDataMedico", "resetFiltriMedico", renderMedicoPrenotazioni],
+    ["filtroStatoAdmin", "filtroDataAdmin", "resetFiltriAdmin", renderAdminPrenotazioni]
+].forEach(([statoId, dataId, resetId, renderFn]) => {
+    document.getElementById(statoId).addEventListener("change", renderFn);
+    document.getElementById(dataId).addEventListener("change", renderFn);
+    document.getElementById(resetId).addEventListener("click", () => {
+        document.getElementById(statoId).value = "";
+        document.getElementById(dataId).value = "";
+        renderFn();
+    });
+});
 
 const domani = new Date();
 domani.setDate(domani.getDate() + 1);
