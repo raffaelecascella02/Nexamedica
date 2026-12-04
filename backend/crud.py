@@ -211,7 +211,7 @@ def create_prenotazione(db: Session, prenotazione: schemas.PrenotazioneCreate, c
         id_prestazione = prenotazione.id_prestazione,
         data_prenotazione = prenotazione.data_prenotazione,
         data_appuntamento = prenotazione.data_appuntamento,
-        luogo = prenotazione.luogo,
+        luogo = prenotazione.luogo or "-",
         stato_visita = prenotazione.stato_visita,
         costo_applicato = costo_applicato,
         stato_pagamento = prenotazione.stato_pagamento

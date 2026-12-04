@@ -396,7 +396,7 @@ function renderPazientePrenotazioni() {
         <tr>
             <td>#${p.id_prenotazione}</td>
             <td>${p.data_appuntamento}</td>
-            <td>${p.luogo}</td>
+            <td>${p.luogo || "—"}</td>
             <td><span class="badge ${getBadgeClass(p.stato_visita)}">${p.stato_visita}</span></td>
             <td>${renderPagamentoCell(p)}</td>
             <td>${renderCostoCell(p)}</td>
@@ -442,7 +442,7 @@ function renderMedicoPrenotazioni() {
                 <td>#${p.id_prenotazione}</td>
                 <td>${nomePaziente}</td>
                 <td>${p.data_appuntamento}</td>
-                <td>${p.luogo}</td>
+                <td>${p.luogo || "—"}</td>
                 <td><span class="badge ${getBadgeClass(p.stato_visita)}">${p.stato_visita}</span></td>
                 <td>${azioniHtml}</td>
             </tr>

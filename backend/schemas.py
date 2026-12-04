@@ -147,6 +147,7 @@ class PrenotazioneCreate(PrenotazioneBase):
 
 class PrenotazioneResponse(PrenotazioneBase):
     id_prenotazione: int
+    luogo: Optional[str] = None
     model_config = ConfigDict(from_attributes=True)
     costo_applicato: float = Field(..., ge=0)
 
