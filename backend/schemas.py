@@ -8,9 +8,13 @@ from models import RuoloUtente, Sesso, MansioneAmministratore, StatoPagamento, S
 NonEmptyStr = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)] # rimuove spazi inizio/fine; invalida stringhe vuote
 MatricolaStr = Annotated[str, StringConstraints(strip_whitespace=True, min_length=5, max_length=10)] # fa lo stesso tipo di controllo su stringa "matricola"
 
-# Verifica formale e checksum del codice fiscale (riusata in creazione e aggiornamento)
+# Verifica del codice fiscale (riusata in creazione e aggiornamento).
+# isvalid() della libreria controlla solo il formato: il carattere di controllo
+# (16ª posizione) va ricalcolato dai primi 15 caratteri e confrontato.
 def verifica_codice_fiscale(v: str) -> str:
     if not codicefiscale.isvalid(v):
+        raise ValueError("Il codice fiscale non è valido: formato non riconosciuto")
+    if codicefiscale.control_code(v[:15]) != v[15]:
         raise ValueError("Il codice fiscale non è valido: carattere di controllo errato")
     return v
 
@@ -46,7 +50,6 @@ class PazienteBase(AccountBase):
     @field_validator("codice_fiscale")
     @classmethod
     def valida_cin(cls, v: str) -> str:
-        # La libreria verifica il checksum (sostanza)
         return verifica_codice_fiscale(v)
 
 class PazienteCreate(PazienteBase):
