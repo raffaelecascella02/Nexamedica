@@ -7,6 +7,12 @@ def get_account_by_email(db: Session, email: str):
     return db.query(models.Account).filter(models.Account.email == email).first()
 #endregion
 
+#region CONTROLLO DIPENDENZE
+# Verifiche usate prima delle DELETE: un record clinico o contabile collegato blocca la cancellazione
+def esistono_prenotazioni(db: Session, campo, valore) -> bool:
+    return db.query(models.Prenotazione).filter(campo == valore).first() is not None
+#endregion
+
 #region PAZIENTE
 # CREATE
 def create_paziente(db: Session, paziente: schemas.PazienteCreate):
@@ -197,7 +203,7 @@ def delete_prestazione(db: Session, prestazione_id: int):
 
     if db_prestazione:
         db.delete(db_prestazione)
-        db.commit
+        db.commit()
 
     return db_prestazione
 # endregion

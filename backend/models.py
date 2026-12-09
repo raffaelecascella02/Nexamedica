@@ -32,6 +32,8 @@ class MansioneAmministratore(str, enum.Enum):
 #region ACCOUNT
 class Account(Base):
     __tablename__ = "account"
+    # AUTOINCREMENT impedisce a SQLite di riassegnare l'ID di un account eliminato
+    __table_args__ = {"sqlite_autoincrement": True}
 
     id_account = Column(Integer, primary_key=True)
     email = Column(String, unique=True, index=True, nullable=False)
@@ -66,7 +68,7 @@ class Paziente(Account):
     nome = Column(String, nullable=False)
     cognome = Column(String, nullable=False)
     sesso = Column(Enum(Sesso), nullable=False)
-    codice_fiscale = Column(String, nullable=False)
+    codice_fiscale = Column(String, nullable=False, unique=True, index=True)
     indirizzo_residenza = Column(String, nullable=False)
     indirizzo_domicilio = Column(String, nullable=False)
     recapito_telefonico = Column(String, nullable = False)
@@ -95,6 +97,7 @@ class Medico(Account):
 #region CATALOGO PRESTAZIONI
 class CatalogoPrestazioni(Base):
     __tablename__ = "catalogo_prestazioni"
+    __table_args__ = {"sqlite_autoincrement": True}
 
     id_prestazione = Column(Integer, primary_key=True)
     nome_visita = Column(String, nullable=False, index=True)
@@ -105,11 +108,12 @@ class CatalogoPrestazioni(Base):
 #region PRENOTAZIONE 
 class Prenotazione(Base):
     __tablename__ = "prenotazione"
+    __table_args__ = {"sqlite_autoincrement": True}
 
     id_prenotazione = Column(Integer, primary_key=True)
-    id_paziente = Column(Integer, ForeignKey("paziente.id_paziente"))
-    id_medico = Column(Integer, ForeignKey("medico.id_medico"))
-    id_prestazione = Column(Integer, ForeignKey("catalogo_prestazioni.id_prestazione"))
+    id_paziente = Column(Integer, ForeignKey("paziente.id_paziente"), nullable=False)
+    id_medico = Column(Integer, ForeignKey("medico.id_medico"), nullable=False)
+    id_prestazione = Column(Integer, ForeignKey("catalogo_prestazioni.id_prestazione"), nullable=False)
     data_prenotazione = Column(Date, nullable=False)
     data_appuntamento = Column(Date, nullable=False)
     luogo = Column(String, nullable=False)
@@ -121,6 +125,7 @@ class Prenotazione(Base):
 #region REFERTO
 class Referto(Base):
     __tablename__ = "referto"
+    __table_args__ = {"sqlite_autoincrement": True}
 
     id_referto = Column(Integer, primary_key=True)
     id_prenotazione = Column(Integer, ForeignKey("prenotazione.id_prenotazione"), nullable=False, unique=True)

@@ -99,6 +99,9 @@ def update_paziente(id_paziente: int, aggiornamento_paziente: schemas.PazienteUp
 # Rotta per l'eliminazione di un paziente a DB tramite ID (PK)
 @app.delete("/pazienti/{id_paziente}", response_model=schemas.PazienteResponse)
 def delete_paziente(id_paziente: int, db: Session=Depends(get_db), current_user: models.Account = Depends(security.require_roles(models.RuoloUtente.admin))):
+    if crud.esistono_prenotazioni(db, models.Prenotazione.id_paziente, id_paziente):
+        raise HTTPException(status_code=409, detail="Impossibile eliminare il paziente: esistono prenotazioni a suo nome.")
+
     db_paziente = crud.delete_paziente(db, id_paziente)
 
     if not db_paziente:
@@ -109,6 +112,10 @@ def delete_paziente(id_paziente: int, db: Session=Depends(get_db), current_user:
 # Rotta per l'eliminazione di un paziente a DB tramite Codice Fiscale
 @app.delete("/pazienti/cf/{codice_fiscale}", response_model=schemas.PazienteResponse)
 def delete_paziente_by_cf(codice_fiscale: str, db: Session = Depends(get_db), current_user: models.Account = Depends(security.require_roles(models.RuoloUtente.admin))):
+    db_esistente = crud.get_paziente_by_cf(db, codice_fiscale.upper())
+    if db_esistente and crud.esistono_prenotazioni(db, models.Prenotazione.id_paziente, db_esistente.id_paziente):
+        raise HTTPException(status_code=409, detail="Impossibile eliminare il paziente: esistono prenotazioni a suo nome.")
+
     db_paziente = crud.delete_paziente_by_cf(db, codice_fiscale)
 
     if not db_paziente:
@@ -156,6 +163,9 @@ def update_medico(id_medico: int, aggiornamento_medico: schemas.MedicoUpdate, db
 # Rotta per l'eliminazione di un medico a DB tramite ID (PK)
 @app.delete("/medici/{id_medico}", response_model=schemas.MedicoResponse)
 def delete_medico(id_medico: int, db: Session=Depends(get_db), current_user: models.Account = Depends(security.require_roles(models.RuoloUtente.admin))):
+    if crud.esistono_prenotazioni(db, models.Prenotazione.id_medico, id_medico):
+        raise HTTPException(status_code=409, detail="Impossibile eliminare il medico: ha prenotazioni associate.")
+
     db_medico = crud.delete_medico(db, id_medico)
 
     if not db_medico:
@@ -166,6 +176,10 @@ def delete_medico(id_medico: int, db: Session=Depends(get_db), current_user: mod
 # Rotta per l'eliminazione di un medico a DB tramite matricola
 @app.delete("/medici/matricola/{matricola}", response_model=schemas.MedicoResponse)
 def delete_medico_by_matricola(matricola: str, db: Session = Depends(get_db), current_user: models.Account = Depends(security.require_roles(models.RuoloUtente.admin))):
+    db_esistente = crud.get_medico_by_matricola(db, matricola.upper())
+    if db_esistente and crud.esistono_prenotazioni(db, models.Prenotazione.id_medico, db_esistente.id_medico):
+        raise HTTPException(status_code=409, detail="Impossibile eliminare il medico: ha prenotazioni associate.")
+
     db_medico = crud.delete_medico_by_matricola(db, matricola)
 
     if not db_medico:
@@ -214,6 +228,9 @@ def update_prestazione(id_prestazione: int, dati_aggiornamento: schemas.Catalogo
 # Rotta per cancellare una prestazione presente nel catalogo
 @app.delete("/prestazioni/{id_prestazione}", response_model=schemas.CatalogoPrestazioniResponse)
 def delete_prestazione(id_prestazione: int, db: Session = Depends(get_db), current_user: models.Account = Depends(security.require_roles(models.RuoloUtente.admin))):
+    if crud.esistono_prenotazioni(db, models.Prenotazione.id_prestazione, id_prestazione):
+        raise HTTPException(status_code=409, detail="Impossibile eliminare la prestazione: è collegata a prenotazioni esistenti.")
+
     db_prestazione = crud.delete_prestazione(db, id_prestazione)
 
     if not db_prestazione:
@@ -352,6 +369,9 @@ def delete_prenotazione(id_prenotazione: int, db: Session = Depends(get_db), cur
 
     if cast(models.RuoloUtente, current_user.ruolo) == models.RuoloUtente.paziente and cast(int, db_prenotazione.id_paziente) != cast(int, current_user.id_account):
         raise HTTPException(status_code=403, detail="Non puoi cancellare la prenotazione di un altro paziente.")
+
+    if crud.get_referto_by_id_prenotazione(db, id_prenotazione):
+        raise HTTPException(status_code=409, detail="Impossibile eliminare una prenotazione già refertata.")
 
     return crud.delete_prenotazione(db, id_prenotazione)
 
