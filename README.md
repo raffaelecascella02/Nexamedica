@@ -63,30 +63,31 @@ python -m venv .venv
 pip install --upgrade pip
 pip install -r requirements.txt
 ```
-> ⚠️(Se non è presente requirements.txt, installa almeno fastapi, uvicorn[standard], sqlalchemy, pydantic e python-jose / passlib a seconda della configurazione auth del backend.)
 
-### 4. Configurazione ambiente e inizializzazione database / seed
-1. Se il progetto prevede variabili d'ambiente (es. chiave JWT o URL SQLite), crea un file .env a partire da .env.example (se presente) e imposta i valori locali.
-2. All'avvio, SQLAlchemy crea automaticamente le tabelle su SQLite (se configurato in startup); se è presente uno script di popolamento iniziale, eseguilo prima del primo utilizzo per avere utenti di prova, catalogo prestazioni e prenotazioni/referti dimostrativi:
+### 4. Avvio del server backend (FastAPI + Uvicorn)
+Il backend va avviato dalla cartella `backend/`, perché i moduli si importano tra loro come file locali (`from database import ...`). Il database SQLite (`backend/nexamedica.db`) viene creato automaticamente al primo avvio.
 ```bash
-python seed.py
-```
-
-### 5. Avvio del server backend (FastAPI + Uvicorn)
-Avvia l'API in modalità sviluppo con reload automatico (posizione: cartella /Nexamedica/)
-```bash
-uvicorn backend.main:app --reload --host 127.0.0.1 --port 8000
+cd backend
+uvicorn main:app --reload --host 127.0.0.1 --port 8000
 ```
 * API Base URL: http://127.0.0.1:8000
 * Documentazione interattiva Swagger UI: http://127.0.0.1:8000/docs
 
+Facoltativo: per usare una chiave JWT diversa da quella di sviluppo, crea `backend/.env` con `SECRET_KEY=<stringa casuale lunga>`.
+
+### 5. Popolamento dati di prova (seed)
+Con il server acceso, da un secondo terminale nella cartella `backend/`:
+```bash
+python seed.py
+```
+Lo script crea l'amministratore, tre pazienti, tre medici, il catalogo prestazioni, alcune prenotazioni future (con date calcolate a partire da oggi) e uno storico di visite completate con referto. Può essere rilanciato: i dati già presenti vengono saltati. Per ripartire da zero, ferma il server ed elimina `backend/nexamedica.db`.
+
 ### 6. Apertura del frontend e verifica dei ruoli
-1. Apri frontend/index.html nel browser oppure avvia un server statico locale dalla root del progetto. Dopo aver lanciato il comando sottostante potrai visitare la piattaforma all'indirizzo URL http://127.0.0.1:5500 (posizione: cartella /Nexamedica/).
+1. Da un terzo terminale, nella cartella principale `Nexamedica/`, avvia un server statico e apri http://127.0.0.1:5500. Aprire `index.html` con doppio clic non funziona: il backend accetta richieste solo dalle origini configurate nella policy CORS.
 ```bash
 python -m http.server 5500 --directory frontend
 ```
-2. Verifica che API_BASE_URL in frontend/js/dashboard.js (e nella pagina di login) punti a http://127.0.0.1:8000.
-3. Effettua il login con gli account di test per controllare i flussi separati:
+2. Effettua il login con gli account di test per controllare i flussi separati:
 
     * 🧍🏻**Paziente:** consulta il catalogo, invia una nuova prenotazione (In attesa), filtra le prenotazioni per stato/data e controlla i referti.
     > 📄**Credenziali di un paziente di test:**\
