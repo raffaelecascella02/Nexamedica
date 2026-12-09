@@ -103,3 +103,17 @@ python -m http.server 5500 --directory frontend
     > 📄**Credenziali di un amministratore di test:**\
     > indirizzo email: admin@nexamedica.it\
     > password: admin123
+
+### 7. Test di regressione
+La cartella `tests/` contiene una suite di 43 controlli automatici che verifica:
+integrità referenziale e mancato riuso degli ID, unicità di email, codice fiscale e matricola,
+regole di dominio sulle prenotazioni (finestra di un anno, weekend, ciclo di vita della visita),
+autorizzazioni per ruolo e titolarità dei referti.
+
+Il test lavora su una copia temporanea della cartella `backend/`: il database di sviluppo non viene modificato.
+
+```bash
+pip install httpx          # richiesto dal TestClient di FastAPI, solo per i test
+python tests/test_regressione.py backend
+```
+Risultato atteso: `RISULTATO: 43 superati, 0 falliti`.
