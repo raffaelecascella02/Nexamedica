@@ -225,7 +225,7 @@ def create_prenotazione(db: Session, prenotazione: schemas.PrenotazioneCreate, c
         id_paziente = prenotazione.id_paziente,
         id_medico = prenotazione.id_medico,
         id_prestazione = prenotazione.id_prestazione,
-        data_prenotazione = prenotazione.data_prenotazione,
+        data_prenotazione = date.today(),
         data_appuntamento = prenotazione.data_appuntamento,
         luogo = prenotazione.luogo or "-",
         stato_visita = prenotazione.stato_visita,
@@ -296,7 +296,7 @@ def delete_prenotazione(db: Session, prenotazione_id: int):
 def create_referto(db: Session, referto: schemas.RefertoCreate):
     db_referto = models.Referto(
         id_prenotazione = referto.id_prenotazione,
-        data_emissione = referto.data_emissione,
+        data_emissione = date.today(),
         descrizione_sintomi = referto.descrizione_sintomi,
         diagnosi = referto.diagnosi
     )

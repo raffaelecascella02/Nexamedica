@@ -147,12 +147,12 @@ def delete_paziente_by_cf(codice_fiscale: str, db: Session = Depends(get_db), cu
 #region MEDICO
 # Rotta per leggere tutti i medici inseriti
 @app.get("/medici/", response_model=list[schemas.MedicoResponse])
-def lista_medici(db: Session=Depends(get_db)):
+def lista_medici(db: Session=Depends(get_db), current_user: models.Account = Depends(security.get_current_user)):
     return crud.get_medici(db)
 
 # Rotta per leggere i dati di un medico da DB
 @app.get("/medici/{id_medico}", response_model=schemas.MedicoResponse)
-def lista_medico_by_id(id_medico: int, db: Session = Depends(get_db)):
+def lista_medico_by_id(id_medico: int, db: Session = Depends(get_db), current_user: models.Account = Depends(security.get_current_user)):
     db_medico = crud.get_medico(db, id_medico)
 
     if not db_medico:
@@ -271,6 +271,17 @@ def delete_prestazione(id_prestazione: int, db: Session = Depends(get_db), curre
 #endregion
 
 #region PRENOTAZIONE
+# Ciclo di vita della visita: da ogni stato si può passare solo agli stati elencati.
+# "Completata" non compare come destinazione: la imposta solo l'emissione del referto.
+TRANSIZIONI_STATO_VISITA = {
+    models.StatoVisita.in_attesa: {models.StatoVisita.programmata, models.StatoVisita.cancellata},
+    models.StatoVisita.programmata: {models.StatoVisita.cancellata},
+    models.StatoVisita.completata: set(),
+    models.StatoVisita.cancellata: set(),
+}
+STATI_FINALI = {models.StatoVisita.completata, models.StatoVisita.cancellata}
+CAMPI_MODIFICABILI_DAL_MEDICO = {"stato_visita", "data_appuntamento", "luogo"}
+
 # Rotta per leggere tutte le prenotazioni presenti a sistema
 @app.get("/prenotazioni/", response_model=list[schemas.PrenotazioneResponse])
 def lista_prenotazioni(
@@ -368,6 +379,10 @@ def create_prenotazione(prenotazione: schemas.PrenotazioneCreate, db: Session = 
         prenotazione.stato_visita = models.StatoVisita.in_attesa
         prenotazione.stato_pagamento = models.StatoPagamento.da_saldare
 
+    # Una prenotazione nasce sempre aperta: "Completata" si ottiene solo con il referto
+    if prenotazione.stato_visita in STATI_FINALI:
+        raise HTTPException(status_code=400, detail="Una nuova prenotazione deve essere 'In attesa' o 'Programmata'.")
+
     return crud.create_prenotazione(db, prenotazione, cast(float, db_prestazione.costo_base))
 
 # Rotta per modificare una prenotazione
@@ -380,6 +395,27 @@ def update_prenotazione(id_prenotazione: int, dati_aggiornamento: schemas.Prenot
 
     if cast(models.RuoloUtente, current_user.ruolo) == models.RuoloUtente.medico and cast(int, db_prenotazione.id_medico) != cast(int, current_user.id_account):
         raise HTTPException(status_code=403, detail="Non puoi modificare la prenotazione di un altro medico.")
+
+    campi_inviati = set(dati_aggiornamento.model_dump(exclude_unset=True))
+    stato_attuale = cast(models.StatoVisita, db_prenotazione.stato_visita)
+
+    # Pagamenti e costi sono di competenza amministrativa
+    if cast(models.RuoloUtente, current_user.ruolo) == models.RuoloUtente.medico and campi_inviati - CAMPI_MODIFICABILI_DAL_MEDICO:
+        raise HTTPException(status_code=403, detail="Il medico può modificare solo stato, data e luogo della visita.")
+
+    # Una visita chiusa resta immutabile, salvo la registrazione del pagamento
+    if stato_attuale in STATI_FINALI and campi_inviati - {"stato_pagamento"}:
+        raise HTTPException(status_code=400, detail=f"La visita è in stato '{stato_attuale.value}' e non può più essere modificata.")
+
+    if dati_aggiornamento.stato_visita is not None and dati_aggiornamento.stato_visita != stato_attuale:
+        if dati_aggiornamento.stato_visita not in TRANSIZIONI_STATO_VISITA[stato_attuale]:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Passaggio di stato non consentito: da '{stato_attuale.value}' a '{dati_aggiornamento.stato_visita.value}'."
+            )
+
+    if dati_aggiornamento.stato_pagamento == models.StatoPagamento.saldato and stato_attuale == models.StatoVisita.cancellata:
+        raise HTTPException(status_code=400, detail="Una visita cancellata non prevede pagamento.")
 
     if dati_aggiornamento.costo_applicato is not None:
         db_prestazione = crud.get_prestazione(db, cast(int, db_prenotazione.id_prestazione))
@@ -404,9 +440,21 @@ def delete_prenotazione(id_prenotazione: int, db: Session = Depends(get_db), cur
     if crud.get_referto_by_id_prenotazione(db, id_prenotazione):
         raise HTTPException(status_code=409, detail="Impossibile eliminare una prenotazione già refertata.")
 
+    # Il paziente può ritirare solo una richiesta non ancora confermata dal medico
+    if cast(models.RuoloUtente, current_user.ruolo) == models.RuoloUtente.paziente and cast(models.StatoVisita, db_prenotazione.stato_visita) != models.StatoVisita.in_attesa:
+        raise HTTPException(status_code=400, detail="Puoi ritirare solo una richiesta ancora 'In attesa'.")
+
     return crud.delete_prenotazione(db, id_prenotazione)
 
 #region REFERTO
+# Un medico può leggere o modificare solo i referti delle proprie prenotazioni
+def verifica_titolarita_medico(db: Session, current_user: models.Account, id_prenotazione: int):
+    if cast(models.RuoloUtente, current_user.ruolo) != models.RuoloUtente.medico:
+        return
+    db_prenotazione = crud.get_prenotazione(db, id_prenotazione)
+    if not db_prenotazione or cast(int, db_prenotazione.id_medico) != cast(int, current_user.id_account):
+        raise HTTPException(status_code=403, detail="Non puoi accedere ai referti delle prenotazioni di un altro medico.")
+
 # Rotta per leggere tutti i referti presenti a sistema (con paginazione)
 @app.get("/referti/", response_model=list[schemas.RefertoResponse])
 def lista_referti(
@@ -451,6 +499,7 @@ def lista_referto_by_id(id_referto: int, db: Session = Depends(get_db), current_
         if not db_prenotazione or cast(int, db_prenotazione.id_paziente) != cast(int, current_user.id_account):
             raise HTTPException(status_code=403, detail="Non puoi visualizzare il referto di un altro paziente.")
 
+    verifica_titolarita_medico(db, current_user, cast(int, db_referto.id_prenotazione))
     return db_referto
 
 # Rotta per leggere il referto associato a una specifica prenotazione
@@ -463,6 +512,7 @@ def lista_referto_by_prenotazione(id_prenotazione: int, db: Session = Depends(ge
     if cast(models.RuoloUtente, current_user.ruolo) == models.RuoloUtente.paziente and cast(int, db_prenotazione.id_paziente) != cast(int, current_user.id_account):
         raise HTTPException(status_code=403, detail="Non puoi visualizzare il referto di un altro paziente.")
 
+    verifica_titolarita_medico(db, current_user, id_prenotazione)
     db_referto = crud.get_referto_by_id_prenotazione(db, id_prenotazione)
     if not db_referto:
         raise HTTPException(status_code=404, detail="Nessun referto emesso per questa prenotazione.")
@@ -472,7 +522,15 @@ def lista_referto_by_prenotazione(id_prenotazione: int, db: Session = Depends(ge
 # Rotta per leggere tutti i referti emessi in una specifica data
 @app.get("/referti/data/{data_emissione}", response_model=list[schemas.RefertoResponse])
 def lista_referti_by_data(data_emissione: date, db: Session = Depends(get_db), current_user: models.Account = Depends(security.require_roles(models.RuoloUtente.medico))):
-    return crud.get_referti_by_data_emissione(db, data_emissione)
+    return (
+        db.query(models.Referto)
+        .join(models.Prenotazione)
+        .filter(
+            models.Referto.data_emissione == data_emissione,
+            models.Prenotazione.id_medico == current_user.id_account
+        )
+        .all()
+    )
 
 # Rotta per creare un nuovo referto
 @app.post("/referti/", response_model=schemas.RefertoResponse, status_code=201)
@@ -490,6 +548,12 @@ def create_referto(referto: schemas.RefertoCreate, db: Session = Depends(get_db)
     if crud.get_referto_by_id_prenotazione(db, referto.id_prenotazione):
         raise HTTPException(status_code=400, detail="Referto già presente per questa prenotazione.")
 
+    if cast(date, db_prenotazione.data_appuntamento) > date.today():
+        raise HTTPException(
+            status_code=400,
+            detail=f"La visita è prevista per il {db_prenotazione.data_appuntamento.strftime('%d/%m/%Y')}: il referto si emette dopo la visita."
+        )
+
     nuovo_referto = crud.create_referto(db, referto)
     db_prenotazione.stato_visita = models.StatoVisita.completata  # type: ignore
     db.commit()
@@ -499,12 +563,13 @@ def create_referto(referto: schemas.RefertoCreate, db: Session = Depends(get_db)
 # Rotta per modificare un referto esistente
 @app.patch("/referti/{id_referto}", response_model=schemas.RefertoResponse)
 def update_referto(id_referto: int, dati_aggiornamento: schemas.RefertoUpdate, db: Session = Depends(get_db), current_user: models.Account = Depends(security.require_roles(models.RuoloUtente.medico))):
-    db_referto = crud.update_referto(db, id_referto, dati_aggiornamento)
+    db_referto = crud.get_referto(db, id_referto)
 
     if not db_referto:
         raise HTTPException(status_code=404, detail="ID referto non presente a sistema.")
 
-    return db_referto
+    verifica_titolarita_medico(db, current_user, cast(int, db_referto.id_prenotazione))
+    return crud.update_referto(db, id_referto, dati_aggiornamento)
 
 # Rotta per cancellare un referto a sistema
 @app.delete("/referti/{id_referto}", response_model=schemas.RefertoResponse)

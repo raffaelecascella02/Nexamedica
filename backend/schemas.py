@@ -133,29 +133,46 @@ class CatalogoPrestazioniUpdate(BaseModel):
 #endregion
 
 #region PRENOTAZIONE
+# Stessa data di oggi tra un anno; il 29 febbraio diventa 28 febbraio se l'anno successivo non è bisestile
+def data_limite_un_anno(oggi: date) -> date:
+    try:
+        return oggi.replace(year=oggi.year + 1)
+    except ValueError:
+        return oggi.replace(year=oggi.year + 1, day=28)
+
+# Regole sulla data dell'appuntamento, condivise da creazione (POST) e modifica (PATCH)
+def valida_data_appuntamento(data_inserita: date) -> date:
+    oggi = date.today()
+    if data_inserita <= oggi:
+        raise ValueError("La prenotazione richiede almeno un giorno di preavviso.")
+    if data_inserita.weekday() >= 5:
+        raise ValueError("Il poliambulatorio è chiuso il sabato e la domenica.")
+    limite = data_limite_un_anno(oggi)
+    if data_inserita > limite:
+        raise ValueError(f"Non è possibile prenotare oltre un anno da oggi (ultima data utile: {limite.strftime('%d/%m/%Y')}).")
+    return data_inserita
+
 class PrenotazioneBase(BaseModel):
     id_paziente: int = Field(..., gt=0)
     id_medico: int = Field(..., gt=0)
     id_prestazione: int = Field(..., gt=0)
-    data_prenotazione: date
     data_appuntamento: date
     stato_visita: StatoVisita
     stato_pagamento: StatoPagamento
 
 class PrenotazioneCreate(PrenotazioneBase):
     luogo: Optional[NonEmptyStr] = None
+    # Facoltativa: il server la sovrascrive sempre con la data odierna
+    data_prenotazione: Optional[date] = None
 
     @field_validator("data_appuntamento")
     @classmethod
     def valida_data_futura(cls, data_inserita: date) -> date:
-        if data_inserita <= date.today():
-            raise ValueError("La prenotazione richiede almeno un giorno di preavviso.")
-        if data_inserita.weekday() >= 5:
-            raise ValueError("Il poliambulatorio è chiuso il sabato e la domenica.")
-        return data_inserita
+        return valida_data_appuntamento(data_inserita)
 
 class PrenotazioneResponse(PrenotazioneBase):
     id_prenotazione: int
+    data_prenotazione: date
     luogo: Optional[str] = None
     model_config = ConfigDict(from_attributes=True)
     costo_applicato: float = Field(..., ge=0)
@@ -166,20 +183,26 @@ class PrenotazioneUpdate(BaseModel):
     stato_visita: Optional[StatoVisita] = None
     costo_applicato: Optional[float] = Field(None, ge=0)
     stato_pagamento: Optional[StatoPagamento] = None
+
+    @field_validator("data_appuntamento")
+    @classmethod
+    def valida_nuova_data(cls, data_inserita: Optional[date]) -> Optional[date]:
+        return valida_data_appuntamento(data_inserita) if data_inserita is not None else data_inserita
 #endregion
 
 #region REFERTO
 class RefertoBase(BaseModel):
     id_prenotazione: int = Field(..., gt=0)
-    data_emissione: date
     descrizione_sintomi: Optional[NonEmptyStr] = None
     diagnosi: NonEmptyStr
 
 class RefertoCreate(RefertoBase):
-    pass
+    # Facoltativa: il server la imposta alla data di emissione effettiva
+    data_emissione: Optional[date] = None
 
 class RefertoResponse(RefertoBase):
     id_referto: int
+    data_emissione: date
     model_config = ConfigDict(from_attributes=True)
 
 class RefertoUpdate(BaseModel):
