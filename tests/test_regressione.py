@@ -1,0 +1,111 @@
+"""
+Test di regressione Nexamedica: riproduce i bug trovati nell'audit e verifica che siano corretti.
+Uso (dalla cartella principale del repository):  python tests/test_regressione.py backend
+Lavora su una COPIA temporanea della cartella backend: il tuo nexamedica.db non viene toccato.
+"""
+import sys, os, shutil, tempfile
+copia = os.path.join(tempfile.mkdtemp(), "backend")
+shutil.copytree(sys.argv[1] if len(sys.argv) > 1 else "backend", copia,
+                ignore=shutil.ignore_patterns("*.db", "__pycache__", "venv", ".venv", ".env"))
+os.chdir(copia); sys.path.insert(0, copia)
+from datetime import date, timedelta
+from fastapi.testclient import TestClient
+import main, models, security
+from database import SessionLocal
+c = TestClient(main.app, raise_server_exceptions=False)
+db = SessionLocal()
+db.add(models.Amministratore(email="admin@x.it", hashed_password=security.get_password_hash("a"), ruolo=models.RuoloUtente.admin, nome="A", cognome="B", mansione=models.MansioneAmministratore.segreteria)); db.commit()
+ok = fail = 0
+def check(nome, ottenuto, atteso):
+    global ok, fail
+    esito = ottenuto == atteso
+    ok += esito; fail += (not esito)
+    print(("PASS" if esito else "FAIL"), f"{nome}: ottenuto {ottenuto}, atteso {atteso}")
+def tok(e,p): return {"Authorization": "Bearer "+c.post("/login", data={"username":e,"password":p}).json()["access_token"]}
+A = tok("admin@x.it","a")
+def paz(email, cf, nome):
+    return c.post("/pazienti/", json=dict(email=email, ruolo="paziente", nome=nome, cognome="T", sesso="M", codice_fiscale=cf, indirizzo_residenza="x", indirizzo_domicilio="x", recapito_telefonico="1", password="p"))
+def wd(start, n=1):
+    d=start
+    for _ in range(n):
+        d+=timedelta(days=1)
+        while d.weekday()>=5: d+=timedelta(days=1)
+    return d
+mid = c.post("/medici/", headers=A, json=dict(email="med@x.it", ruolo="medico", nome="M", cognome="R", matricola="med001", specializzazione="Cardiologia", reparto="Cardiologia", password="m")).json()["id_medico"]
+c.post("/medici/", headers=A, json=dict(email="med2@x.it", ruolo="medico", nome="N", cognome="S", matricola="MED002", specializzazione="Dermatologia", reparto="Derm", password="m"))
+M, M2 = tok("med@x.it","m"), tok("med2@x.it","m")
+pr = c.post("/prestazioni/", headers=A, json=dict(nome_visita="ECG", costo_base=80, specializzazione="Cardiologia")).json()["id_prestazione"]
+oggi = date.today(); d1, d2, d3 = wd(oggi,1), wd(oggi,2), wd(oggi,3)
+def prenota(H, pid, giorno, **extra):
+    body = dict(id_paziente=pid,id_medico=mid,id_prestazione=pr,data_appuntamento=str(giorno),stato_visita="In attesa",stato_pagamento="Da saldare"); body.update(extra)
+    return c.post("/prenotazioni/", headers=H, json=body)
+
+print("--- Riuso ID e dati orfani ---")
+p1 = paz("Mario@X.it ","RSSMRA80A01H501U","Mario").json()["id_paziente"]; P1 = tok("mario@x.it","p")
+check("email salvata normalizzata (login in minuscolo)", "Authorization" in P1, True)
+b1 = prenota(P1, p1, d1).json()
+check("DELETE paziente con prenotazioni", c.delete(f"/pazienti/{p1}", headers=A).status_code, 409)
+p2 = paz("anna@x.it","VRDNNA90A41F205M","Anna").json()["id_paziente"]; P2 = tok("anna@x.it","p")
+check("nuovo paziente NON riceve l'ID di un account eliminato", p2 != p1, True)
+check("Anna non vede prenotazioni altrui", c.get("/prenotazioni/", headers=P2).json(), [])
+tmp = paz("temp@x.it","BNCLGU85C15F205A","Temp").json()["id_paziente"]
+check("DELETE paziente senza prenotazioni", c.delete(f"/pazienti/{tmp}", headers=A).status_code, 200)
+nuovo = paz("nuovo@x.it","BNCLGU85C15F205A","Nuovo").json()["id_paziente"]
+check("ID dell'ultimo account eliminato non riusato", nuovo != tmp, True)
+
+print("--- Catalogo ---")
+pr2 = c.post("/prestazioni/", headers=A, json=dict(nome_visita="Visita X", costo_base=50, specializzazione="Cardiologia")).json()["id_prestazione"]
+check("DELETE prestazione inutilizzata", c.delete(f"/prestazioni/{pr2}", headers=A).status_code, 200)
+check("GET dopo DELETE", c.get(f"/prestazioni/{pr2}").status_code, 404)
+check("DELETE prestazione usata da prenotazioni", c.delete(f"/prestazioni/{pr}", headers=A).status_code, 409)
+
+print("--- Unicità ---")
+check("email duplicata paziente (maiuscole diverse)", paz("ANNA@x.it","GLLGNN70A01F205G","Gianni").status_code, 400)
+check("email duplicata medico", c.post("/medici/", headers=A, json=dict(email="anna@x.it", ruolo="medico", nome="M", cognome="R", matricola="MED009", specializzazione="C", reparto="C", password="m")).status_code, 400)
+check("matricola duplicata (minuscola)", c.post("/medici/", headers=A, json=dict(email="z@x.it", ruolo="medico", nome="M", cognome="R", matricola="MED001", specializzazione="C", reparto="C", password="m")).status_code, 400)
+check("PATCH email paziente verso email altrui", c.patch(f"/pazienti/{p2}", headers=P2, json=dict(email="mario@x.it")).status_code, 400)
+check("PATCH CF con checksum errato", c.patch(f"/pazienti/{p2}", headers=P2, json=dict(codice_fiscale="RSSMRA80A01H501A")).status_code, 422)
+check("PATCH CF già usato", c.patch(f"/pazienti/{p2}", headers=P2, json=dict(codice_fiscale="RSSMRA80A01H501U")).status_code, 400)
+check("PATCH propria email (stessa) consentita", c.patch(f"/pazienti/{p2}", headers=P2, json=dict(email="anna@x.it")).status_code, 200)
+
+print("--- Prenotazioni ---")
+r = prenota(P2, p2, d2, data_prenotazione="1990-01-01")
+check("POST valida da paziente (flusso frontend)", r.status_code, 201)
+b2 = r.json()
+check("data_prenotazione impostata dal server", b2["data_prenotazione"], str(oggi))
+check("data oltre 1 anno", prenota(P2, p2, oggi+timedelta(days=500)).status_code, 422)
+check("sabato", prenota(P2, p2, oggi+timedelta(days=(5-oggi.weekday())%7 or 7)).status_code, 422)
+check("admin crea prenotazione già Completata", prenota(A, p2, d3, stato_visita="Completata").status_code, 400)
+check("medico: PATCH pagamento", c.patch(f"/prenotazioni/{b2['id_prenotazione']}", headers=M, json=dict(stato_pagamento="Saldato")).status_code, 403)
+check("medico: PATCH data 4000-12-05", c.patch(f"/prenotazioni/{b2['id_prenotazione']}", headers=M, json=dict(data_appuntamento="4000-12-05")).status_code, 422)
+check("medico: In attesa -> Completata", c.patch(f"/prenotazioni/{b2['id_prenotazione']}", headers=M, json=dict(stato_visita="Completata")).status_code, 400)
+check("medico: Conferma (frontend)", c.patch(f"/prenotazioni/{b2['id_prenotazione']}", headers=M, json=dict(stato_visita="Programmata")).status_code, 200)
+check("paziente ritira visita già confermata", c.delete(f"/prenotazioni/{b2['id_prenotazione']}", headers=P2).status_code, 400)
+check("admin: Segna saldato (frontend)", c.patch(f"/prenotazioni/{b2['id_prenotazione']}", headers=A, json=dict(stato_pagamento="Saldato")).status_code, 200)
+check("medico: Annulla (frontend)", c.patch(f"/prenotazioni/{b1['id_prenotazione']}", headers=M, json=dict(stato_visita="Cancellata")).status_code, 200)
+check("cancellata -> riprogrammata", c.patch(f"/prenotazioni/{b1['id_prenotazione']}", headers=A, json=dict(stato_visita="Programmata")).status_code, 400)
+check("saldare visita cancellata", c.patch(f"/prenotazioni/{b1['id_prenotazione']}", headers=A, json=dict(stato_pagamento="Saldato")).status_code, 400)
+b3 = prenota(P2, p2, d3).json()
+check("paziente ritira richiesta In attesa", c.delete(f"/prenotazioni/{b3['id_prenotazione']}", headers=P2).status_code, 200)
+
+print("--- Referti ---")
+check("referto per visita futura", c.post("/referti/", headers=M, json=dict(id_prenotazione=b2["id_prenotazione"], diagnosi="x")).status_code, 400)
+# visita passata inserita come farebbe il seed
+pv = models.Prenotazione(id_paziente=p2,id_medico=mid,id_prestazione=pr,data_prenotazione=oggi-timedelta(days=9),data_appuntamento=oggi-timedelta(days=2),luogo="R",stato_visita=models.StatoVisita.programmata,costo_applicato=80,stato_pagamento=models.StatoPagamento.da_saldare)
+db.add(pv); db.commit(); db.refresh(pv)
+r = c.post("/referti/", headers=M, json=dict(id_prenotazione=pv.id_prenotazione, data_emissione="2030-01-01", diagnosi="<img src=x onerror=alert(1)>"))
+check("referto su visita avvenuta (frontend)", r.status_code, 201)
+ref = r.json()
+check("data_emissione impostata dal server", ref["data_emissione"], str(oggi))
+check("medico 2 legge referto altrui", c.get(f"/referti/{ref['id_referto']}", headers=M2).status_code, 403)
+check("medico 2 legge referto per prenotazione", c.get(f"/referti/prenotazione/{pv.id_prenotazione}", headers=M2).status_code, 403)
+check("medico 2 modifica referto altrui", c.patch(f"/referti/{ref['id_referto']}", headers=M2, json=dict(diagnosi="x")).status_code, 403)
+check("medico 2 referti per data", c.get(f"/referti/data/{oggi}", headers=M2).json(), [])
+check("medico titolare modifica il proprio referto", c.patch(f"/referti/{ref['id_referto']}", headers=M, json=dict(diagnosi="ok")).status_code, 200)
+check("admin elimina prenotazione refertata", c.delete(f"/prenotazioni/{pv.id_prenotazione}", headers=A).status_code, 409)
+check("paziente vede il proprio referto", len(c.get("/referti/", headers=P2).json()), 1)
+
+print("--- Privacy ---")
+check("GET /medici/ senza login", c.get("/medici/").status_code, 401)
+check("GET /medici/ da paziente loggato", c.get("/medici/", headers=P2).status_code, 200)
+print(f"\nRISULTATO: {ok} superati, {fail} falliti")

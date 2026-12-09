@@ -15,14 +15,36 @@ let adminPrenotazioniCache = [];
 let mappaPazientiCache = {};
 let mappaMediciCache = {};
 
+// Neutralizza i caratteri HTML nei testi inseriti dagli utenti prima di inserirli con innerHTML (prevenzione XSS)
+function esc(valore) {
+    return String(valore ?? "")
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;")
+        .replaceAll("'", "&#39;");
+}
+
+// Converte una data ISO (AAAA-MM-GG) nel formato italiano GG/MM/AAAA.
+// Non usa new Date(): "2026-12-10" verrebbe interpretata come mezzanotte UTC
+// e in alcuni fusi orari mostrerebbe il giorno precedente.
+function formattaData(iso) {
+    if (!iso) return "—";
+    const [anno, mese, giorno] = iso.split("-");
+    return `${giorno}/${mese}/${anno}`;
+}
+
+// Filtra per stato/data e ordina per data appuntamento crescente (a parità di data, per ID)
 function filtraPrenotazioni(lista, statoId, dataId) {
     const stato = document.getElementById(statoId).value;
     const data = document.getElementById(dataId).value;
-    return lista.filter(p => {
-        const matchStato = !stato || p.stato_visita === stato;
-        const matchData = !data || p.data_appuntamento === data;
-        return matchStato && matchData;
-    });
+    return lista
+        .filter(p => {
+            const matchStato = !stato || p.stato_visita === stato;
+            const matchData = !data || p.data_appuntamento === data;
+            return matchStato && matchData;
+        })
+        .sort((a, b) => a.data_appuntamento.localeCompare(b.data_appuntamento) || a.id_prenotazione - b.id_prenotazione);
 }
 
 function renderPagamentoCell(prenotazione) {
@@ -106,12 +128,12 @@ function aggiornaSelectMedici() {
     const mediciAbilitati = mediciCache.filter(m => m.specializzazione === prestazione.specializzazione);
 
     if (!mediciAbilitati.length) {
-        selectMedico.innerHTML = `<option value="">Nessuno specialista in ${prestazione.specializzazione}</option>`;
+        selectMedico.innerHTML = `<option value="">Nessuno specialista in ${esc(prestazione.specializzazione)}</option>`;
         return;
     }
 
     selectMedico.innerHTML = mediciAbilitati.map(m =>
-        `<option value="${m.id_medico}">Dr. ${m.nome} ${m.cognome} — ${m.specializzazione}</option>`
+        `<option value="${m.id_medico}">Dr. ${esc(m.nome)} ${esc(m.cognome)} — ${esc(m.specializzazione)}</option>`
     ).join("");
 }
 
@@ -170,9 +192,9 @@ async function loadPazienteData() {
             refBody.innerHTML = referti.map(r => `
                 <tr>
                     <td>#${r.id_prenotazione}</td>
-                    <td>${r.data_emissione}</td>
-                    <td>${r.descrizione_sintomi || "<em>Nessuno</em>"}</td>
-                    <td>${r.diagnosi}</td>
+                    <td>${formattaData(r.data_emissione)}</td>
+                    <td>${r.descrizione_sintomi ? esc(r.descrizione_sintomi) : "<em>Nessuno</em>"}</td>
+                    <td>${esc(r.diagnosi)}</td>
                 </tr>
             `).join("");
         }
@@ -184,13 +206,13 @@ async function loadPazienteData() {
         const catBody = document.getElementById("catalogoBody");
         catBody.innerHTML = prestazioni.map(pr => `
             <tr>
-                <td>${pr.nome_visita} <span class="badge bg-light text-dark border ms-1">${pr.specializzazione}</span></td>
+                <td>${esc(pr.nome_visita)} <span class="badge bg-light text-dark border ms-1">${esc(pr.specializzazione)}</span></td>
                 <td>€ ${Number(pr.costo_base).toFixed(2)}</td>
             </tr>
         `).join("");
 
         document.getElementById("selectPrestazione").innerHTML = prestazioni.map(pr =>
-            `<option value="${pr.id_prestazione}">${pr.nome_visita} (€ ${Number(pr.costo_base).toFixed(2)})</option>`
+            `<option value="${pr.id_prestazione}">${esc(pr.nome_visita)} (€ ${Number(pr.costo_base).toFixed(2)})</option>`
         ).join("");
 
         aggiornaSelectMedici();
@@ -203,13 +225,11 @@ async function loadPazienteData() {
 // Invio nuova prenotazione (Paziente)
 document.getElementById("prenotazioneForm").addEventListener("submit", async (e) => {
     e.preventDefault();
-    const oggi = new Date().toISOString().split("T")[0];
 
     const payload = {
         id_paziente: currentUser.id_account || currentUser.id_paziente,
         id_medico: Number(document.getElementById("selectMedico").value),
         id_prestazione: Number(document.getElementById("selectPrestazione").value),
-        data_prenotazione: oggi,
         data_appuntamento: document.getElementById("inputDataAppuntamento").value,
         stato_visita: "In attesa",
         stato_pagamento: "Da saldare"
@@ -254,9 +274,9 @@ async function loadMedicoData() {
             refBody.innerHTML = referti.map(r => `
                 <tr>
                     <td>#${r.id_prenotazione}</td>
-                    <td>${r.data_emissione}</td>
-                    <td>${r.descrizione_sintomi || "<em>Nessuno</em>"}</td>
-                    <td>${r.diagnosi}</td>
+                    <td>${formattaData(r.data_emissione)}</td>
+                    <td>${r.descrizione_sintomi ? esc(r.descrizione_sintomi) : "<em>Nessuno</em>"}</td>
+                    <td>${esc(r.diagnosi)}</td>
                 </tr>
             `).join("");
         }
@@ -297,12 +317,10 @@ function apriModaleReferto(idPrenotazione) {
 // Invio nuovo referto (Medico)
 document.getElementById("refertoForm").addEventListener("submit", async (e) => {
     e.preventDefault();
-    const oggi = new Date().toISOString().split("T")[0];
     const sintomi = document.getElementById("inputSintomi").value.trim();
 
     const payload = {
         id_prenotazione: Number(document.getElementById("refertoIdPrenotazione").value),
-        data_emissione: oggi,
         descrizione_sintomi: sintomi || null,
         diagnosi: document.getElementById("inputDiagnosi").value.trim()
     };
@@ -356,8 +374,8 @@ async function loadAdminData() {
         const catBody = document.getElementById("adminCatalogoBody");
         catBody.innerHTML = prestazioni.map(pr => `
             <tr>
-                <td>${pr.nome_visita}</td>
-                <td><span class="badge bg-light text-dark border">${pr.specializzazione}</span></td>
+                <td>${esc(pr.nome_visita)}</td>
+                <td><span class="badge bg-light text-dark border">${esc(pr.specializzazione)}</span></td>
                 <td>€ ${Number(pr.costo_base).toFixed(2)}</td>
             </tr>
         `).join("");
@@ -395,8 +413,8 @@ function renderPazientePrenotazioni() {
     prenBody.innerHTML = filtrate.map(p => `
         <tr>
             <td>#${p.id_prenotazione}</td>
-            <td>${p.data_appuntamento}</td>
-            <td>${p.luogo || "—"}</td>
+            <td>${formattaData(p.data_appuntamento)}</td>
+            <td>${esc(p.luogo) || "—"}</td>
             <td><span class="badge ${getBadgeClass(p.stato_visita)}">${p.stato_visita}</span></td>
             <td>${renderPagamentoCell(p)}</td>
             <td>${renderCostoCell(p)}</td>
@@ -440,9 +458,9 @@ function renderMedicoPrenotazioni() {
         return `
             <tr>
                 <td>#${p.id_prenotazione}</td>
-                <td>${nomePaziente}</td>
-                <td>${p.data_appuntamento}</td>
-                <td>${p.luogo || "—"}</td>
+                <td>${esc(nomePaziente)}</td>
+                <td>${formattaData(p.data_appuntamento)}</td>
+                <td>${esc(p.luogo) || "—"}</td>
                 <td><span class="badge ${getBadgeClass(p.stato_visita)}">${p.stato_visita}</span></td>
                 <td>${azioniHtml}</td>
             </tr>
@@ -472,9 +490,9 @@ function renderAdminPrenotazioni() {
         return `
             <tr>
                 <td>#${p.id_prenotazione}</td>
-                <td>${nomePaziente}</td>
-                <td>${nomeMedico}</td>
-                <td>${p.data_appuntamento}</td>
+                <td>${esc(nomePaziente)}</td>
+                <td>${esc(nomeMedico)}</td>
+                <td>${formattaData(p.data_appuntamento)}</td>
                 <td><span class="badge ${getBadgeClass(p.stato_visita)}">${p.stato_visita}</span></td>
                 <td>${renderPagamentoCell(p)}</td>
                 <td>${renderCostoCell(p)}</td>
@@ -500,6 +518,8 @@ function renderAdminPrenotazioni() {
 
 const domani = new Date();
 domani.setDate(domani.getDate() + 1);
-document.getElementById("inputDataAppuntamento").setAttribute("min", domani.toISOString().split("T")[0]);
+// Data locale, non UTC: tra mezzanotte e le 2 in Italia toISOString() restituirebbe ancora la data di oggi
+const domaniISO = `${domani.getFullYear()}-${String(domani.getMonth() + 1).padStart(2, "0")}-${String(domani.getDate()).padStart(2, "0")}`;
+document.getElementById("inputDataAppuntamento").setAttribute("min", domaniISO);
 
 initDashboard();

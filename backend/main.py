@@ -1,6 +1,7 @@
 from fastapi import FastAPI, Depends, HTTPException
 from fastapi.security import OAuth2PasswordRequestForm
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from database import engine, get_db
 import models, crud, schemas, security
@@ -23,6 +24,14 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Esegue un'operazione CRUD trasformando le violazioni dei vincoli del DB in un errore HTTP gestito
+def esegui_con_controllo_integrita(db: Session, operazione, *args):
+    try:
+        return operazione(db, *args)
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Operazione in conflitto con dati già presenti (vincolo di unicità o di integrità).")
 
 # Rotta di test base per verificare che il server risponda
 @app.get("/")
@@ -80,8 +89,11 @@ def create_paziente(paziente: schemas.PazienteCreate, db: Session=Depends(get_db
 
     if db_paziente:
         raise HTTPException(status_code=400, detail="Codice Fiscale già registrato a sistema.")
-    
-    return crud.create_paziente(db, paziente)
+
+    if crud.email_gia_registrata(db, paziente.email):
+        raise HTTPException(status_code=400, detail="Email già registrata a sistema.")
+
+    return esegui_con_controllo_integrita(db, crud.create_paziente, paziente)
 
 # Rotta per l'aggiornamento di un paziente (payload parziale)
 @app.patch("/pazienti/{id_paziente}", response_model=schemas.PazienteResponse)
@@ -94,11 +106,22 @@ def update_paziente(id_paziente: int, aggiornamento_paziente: schemas.PazienteUp
     if not db_paziente:
         raise HTTPException(status_code=404, detail="ID paziente non presente a sistema.")
 
-    return crud.update_paziente(db, id_paziente, aggiornamento_paziente)
+    if aggiornamento_paziente.email and crud.email_gia_registrata(db, aggiornamento_paziente.email, escludi_id=id_paziente):
+        raise HTTPException(status_code=400, detail="Email già registrata a sistema.")
+
+    if aggiornamento_paziente.codice_fiscale:
+        db_cf = crud.get_paziente_by_cf(db, aggiornamento_paziente.codice_fiscale)
+        if db_cf and cast(int, db_cf.id_paziente) != id_paziente:
+            raise HTTPException(status_code=400, detail="Codice Fiscale già registrato a sistema.")
+
+    return esegui_con_controllo_integrita(db, crud.update_paziente, id_paziente, aggiornamento_paziente)
 
 # Rotta per l'eliminazione di un paziente a DB tramite ID (PK)
 @app.delete("/pazienti/{id_paziente}", response_model=schemas.PazienteResponse)
 def delete_paziente(id_paziente: int, db: Session=Depends(get_db), current_user: models.Account = Depends(security.require_roles(models.RuoloUtente.admin))):
+    if crud.esistono_prenotazioni(db, models.Prenotazione.id_paziente, id_paziente):
+        raise HTTPException(status_code=409, detail="Impossibile eliminare il paziente: esistono prenotazioni a suo nome.")
+
     db_paziente = crud.delete_paziente(db, id_paziente)
 
     if not db_paziente:
@@ -109,6 +132,10 @@ def delete_paziente(id_paziente: int, db: Session=Depends(get_db), current_user:
 # Rotta per l'eliminazione di un paziente a DB tramite Codice Fiscale
 @app.delete("/pazienti/cf/{codice_fiscale}", response_model=schemas.PazienteResponse)
 def delete_paziente_by_cf(codice_fiscale: str, db: Session = Depends(get_db), current_user: models.Account = Depends(security.require_roles(models.RuoloUtente.admin))):
+    db_esistente = crud.get_paziente_by_cf(db, codice_fiscale.upper())
+    if db_esistente and crud.esistono_prenotazioni(db, models.Prenotazione.id_paziente, db_esistente.id_paziente):
+        raise HTTPException(status_code=409, detail="Impossibile eliminare il paziente: esistono prenotazioni a suo nome.")
+
     db_paziente = crud.delete_paziente_by_cf(db, codice_fiscale)
 
     if not db_paziente:
@@ -120,12 +147,12 @@ def delete_paziente_by_cf(codice_fiscale: str, db: Session = Depends(get_db), cu
 #region MEDICO
 # Rotta per leggere tutti i medici inseriti
 @app.get("/medici/", response_model=list[schemas.MedicoResponse])
-def lista_medici(db: Session=Depends(get_db)):
+def lista_medici(db: Session=Depends(get_db), current_user: models.Account = Depends(security.get_current_user)):
     return crud.get_medici(db)
 
 # Rotta per leggere i dati di un medico da DB
 @app.get("/medici/{id_medico}", response_model=schemas.MedicoResponse)
-def lista_medico_by_id(id_medico: int, db: Session = Depends(get_db)):
+def lista_medico_by_id(id_medico: int, db: Session = Depends(get_db), current_user: models.Account = Depends(security.get_current_user)):
     db_medico = crud.get_medico(db, id_medico)
 
     if not db_medico:
@@ -136,12 +163,15 @@ def lista_medico_by_id(id_medico: int, db: Session = Depends(get_db)):
 # Rotta per l'inserimento di un medico a DB
 @app.post("/medici/", response_model=schemas.MedicoResponse, status_code=201)
 def create_medico(medico: schemas.MedicoCreate, db: Session=Depends(get_db), current_user: models.Account = Depends(security.require_roles(models.RuoloUtente.admin))):
-    db_medico = crud.get_medico_by_matricola(db, matricola=medico.matricola)
+    db_medico = crud.get_medico_by_matricola(db, matricola=medico.matricola.upper())
 
     if db_medico:
         raise HTTPException(status_code=400, detail="Matricola già registrata a sistema.")
-    
-    return crud.create_medico(db, medico)
+
+    if crud.email_gia_registrata(db, medico.email):
+        raise HTTPException(status_code=400, detail="Email già registrata a sistema.")
+
+    return esegui_con_controllo_integrita(db, crud.create_medico, medico)
 
 # Rotta per l'aggiornamento di un medico (payload parziale)
 @app.patch("/medici/{id_medico}", response_model=schemas.MedicoResponse)
@@ -151,11 +181,22 @@ def update_medico(id_medico: int, aggiornamento_medico: schemas.MedicoUpdate, db
     if not db_medico:
         raise HTTPException(status_code=404, detail="ID medico non presente a sistema.")
 
-    return crud.update_medico(db, id_medico, aggiornamento_medico)
+    if aggiornamento_medico.email and crud.email_gia_registrata(db, aggiornamento_medico.email, escludi_id=id_medico):
+        raise HTTPException(status_code=400, detail="Email già registrata a sistema.")
+
+    if aggiornamento_medico.matricola:
+        db_matricola = crud.get_medico_by_matricola(db, aggiornamento_medico.matricola.upper())
+        if db_matricola and cast(int, db_matricola.id_medico) != id_medico:
+            raise HTTPException(status_code=400, detail="Matricola già registrata a sistema.")
+
+    return esegui_con_controllo_integrita(db, crud.update_medico, id_medico, aggiornamento_medico)
 
 # Rotta per l'eliminazione di un medico a DB tramite ID (PK)
 @app.delete("/medici/{id_medico}", response_model=schemas.MedicoResponse)
 def delete_medico(id_medico: int, db: Session=Depends(get_db), current_user: models.Account = Depends(security.require_roles(models.RuoloUtente.admin))):
+    if crud.esistono_prenotazioni(db, models.Prenotazione.id_medico, id_medico):
+        raise HTTPException(status_code=409, detail="Impossibile eliminare il medico: ha prenotazioni associate.")
+
     db_medico = crud.delete_medico(db, id_medico)
 
     if not db_medico:
@@ -166,6 +207,10 @@ def delete_medico(id_medico: int, db: Session=Depends(get_db), current_user: mod
 # Rotta per l'eliminazione di un medico a DB tramite matricola
 @app.delete("/medici/matricola/{matricola}", response_model=schemas.MedicoResponse)
 def delete_medico_by_matricola(matricola: str, db: Session = Depends(get_db), current_user: models.Account = Depends(security.require_roles(models.RuoloUtente.admin))):
+    db_esistente = crud.get_medico_by_matricola(db, matricola.upper())
+    if db_esistente and crud.esistono_prenotazioni(db, models.Prenotazione.id_medico, db_esistente.id_medico):
+        raise HTTPException(status_code=409, detail="Impossibile eliminare il medico: ha prenotazioni associate.")
+
     db_medico = crud.delete_medico_by_matricola(db, matricola)
 
     if not db_medico:
@@ -214,6 +259,9 @@ def update_prestazione(id_prestazione: int, dati_aggiornamento: schemas.Catalogo
 # Rotta per cancellare una prestazione presente nel catalogo
 @app.delete("/prestazioni/{id_prestazione}", response_model=schemas.CatalogoPrestazioniResponse)
 def delete_prestazione(id_prestazione: int, db: Session = Depends(get_db), current_user: models.Account = Depends(security.require_roles(models.RuoloUtente.admin))):
+    if crud.esistono_prenotazioni(db, models.Prenotazione.id_prestazione, id_prestazione):
+        raise HTTPException(status_code=409, detail="Impossibile eliminare la prestazione: è collegata a prenotazioni esistenti.")
+
     db_prestazione = crud.delete_prestazione(db, id_prestazione)
 
     if not db_prestazione:
@@ -223,6 +271,17 @@ def delete_prestazione(id_prestazione: int, db: Session = Depends(get_db), curre
 #endregion
 
 #region PRENOTAZIONE
+# Ciclo di vita della visita: da ogni stato si può passare solo agli stati elencati.
+# "Completata" non compare come destinazione: la imposta solo l'emissione del referto.
+TRANSIZIONI_STATO_VISITA = {
+    models.StatoVisita.in_attesa: {models.StatoVisita.programmata, models.StatoVisita.cancellata},
+    models.StatoVisita.programmata: {models.StatoVisita.cancellata},
+    models.StatoVisita.completata: set(),
+    models.StatoVisita.cancellata: set(),
+}
+STATI_FINALI = {models.StatoVisita.completata, models.StatoVisita.cancellata}
+CAMPI_MODIFICABILI_DAL_MEDICO = {"stato_visita", "data_appuntamento", "luogo"}
+
 # Rotta per leggere tutte le prenotazioni presenti a sistema
 @app.get("/prenotazioni/", response_model=list[schemas.PrenotazioneResponse])
 def lista_prenotazioni(
@@ -320,6 +379,10 @@ def create_prenotazione(prenotazione: schemas.PrenotazioneCreate, db: Session = 
         prenotazione.stato_visita = models.StatoVisita.in_attesa
         prenotazione.stato_pagamento = models.StatoPagamento.da_saldare
 
+    # Una prenotazione nasce sempre aperta: "Completata" si ottiene solo con il referto
+    if prenotazione.stato_visita in STATI_FINALI:
+        raise HTTPException(status_code=400, detail="Una nuova prenotazione deve essere 'In attesa' o 'Programmata'.")
+
     return crud.create_prenotazione(db, prenotazione, cast(float, db_prestazione.costo_base))
 
 # Rotta per modificare una prenotazione
@@ -332,6 +395,27 @@ def update_prenotazione(id_prenotazione: int, dati_aggiornamento: schemas.Prenot
 
     if cast(models.RuoloUtente, current_user.ruolo) == models.RuoloUtente.medico and cast(int, db_prenotazione.id_medico) != cast(int, current_user.id_account):
         raise HTTPException(status_code=403, detail="Non puoi modificare la prenotazione di un altro medico.")
+
+    campi_inviati = set(dati_aggiornamento.model_dump(exclude_unset=True))
+    stato_attuale = cast(models.StatoVisita, db_prenotazione.stato_visita)
+
+    # Pagamenti e costi sono di competenza amministrativa
+    if cast(models.RuoloUtente, current_user.ruolo) == models.RuoloUtente.medico and campi_inviati - CAMPI_MODIFICABILI_DAL_MEDICO:
+        raise HTTPException(status_code=403, detail="Il medico può modificare solo stato, data e luogo della visita.")
+
+    # Una visita chiusa resta immutabile, salvo la registrazione del pagamento
+    if stato_attuale in STATI_FINALI and campi_inviati - {"stato_pagamento"}:
+        raise HTTPException(status_code=400, detail=f"La visita è in stato '{stato_attuale.value}' e non può più essere modificata.")
+
+    if dati_aggiornamento.stato_visita is not None and dati_aggiornamento.stato_visita != stato_attuale:
+        if dati_aggiornamento.stato_visita not in TRANSIZIONI_STATO_VISITA[stato_attuale]:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Passaggio di stato non consentito: da '{stato_attuale.value}' a '{dati_aggiornamento.stato_visita.value}'."
+            )
+
+    if dati_aggiornamento.stato_pagamento == models.StatoPagamento.saldato and stato_attuale == models.StatoVisita.cancellata:
+        raise HTTPException(status_code=400, detail="Una visita cancellata non prevede pagamento.")
 
     if dati_aggiornamento.costo_applicato is not None:
         db_prestazione = crud.get_prestazione(db, cast(int, db_prenotazione.id_prestazione))
@@ -353,9 +437,24 @@ def delete_prenotazione(id_prenotazione: int, db: Session = Depends(get_db), cur
     if cast(models.RuoloUtente, current_user.ruolo) == models.RuoloUtente.paziente and cast(int, db_prenotazione.id_paziente) != cast(int, current_user.id_account):
         raise HTTPException(status_code=403, detail="Non puoi cancellare la prenotazione di un altro paziente.")
 
+    if crud.get_referto_by_id_prenotazione(db, id_prenotazione):
+        raise HTTPException(status_code=409, detail="Impossibile eliminare una prenotazione già refertata.")
+
+    # Il paziente può ritirare solo una richiesta non ancora confermata dal medico
+    if cast(models.RuoloUtente, current_user.ruolo) == models.RuoloUtente.paziente and cast(models.StatoVisita, db_prenotazione.stato_visita) != models.StatoVisita.in_attesa:
+        raise HTTPException(status_code=400, detail="Puoi ritirare solo una richiesta ancora 'In attesa'.")
+
     return crud.delete_prenotazione(db, id_prenotazione)
 
 #region REFERTO
+# Un medico può leggere o modificare solo i referti delle proprie prenotazioni
+def verifica_titolarita_medico(db: Session, current_user: models.Account, id_prenotazione: int):
+    if cast(models.RuoloUtente, current_user.ruolo) != models.RuoloUtente.medico:
+        return
+    db_prenotazione = crud.get_prenotazione(db, id_prenotazione)
+    if not db_prenotazione or cast(int, db_prenotazione.id_medico) != cast(int, current_user.id_account):
+        raise HTTPException(status_code=403, detail="Non puoi accedere ai referti delle prenotazioni di un altro medico.")
+
 # Rotta per leggere tutti i referti presenti a sistema (con paginazione)
 @app.get("/referti/", response_model=list[schemas.RefertoResponse])
 def lista_referti(
@@ -400,6 +499,7 @@ def lista_referto_by_id(id_referto: int, db: Session = Depends(get_db), current_
         if not db_prenotazione or cast(int, db_prenotazione.id_paziente) != cast(int, current_user.id_account):
             raise HTTPException(status_code=403, detail="Non puoi visualizzare il referto di un altro paziente.")
 
+    verifica_titolarita_medico(db, current_user, cast(int, db_referto.id_prenotazione))
     return db_referto
 
 # Rotta per leggere il referto associato a una specifica prenotazione
@@ -412,6 +512,7 @@ def lista_referto_by_prenotazione(id_prenotazione: int, db: Session = Depends(ge
     if cast(models.RuoloUtente, current_user.ruolo) == models.RuoloUtente.paziente and cast(int, db_prenotazione.id_paziente) != cast(int, current_user.id_account):
         raise HTTPException(status_code=403, detail="Non puoi visualizzare il referto di un altro paziente.")
 
+    verifica_titolarita_medico(db, current_user, id_prenotazione)
     db_referto = crud.get_referto_by_id_prenotazione(db, id_prenotazione)
     if not db_referto:
         raise HTTPException(status_code=404, detail="Nessun referto emesso per questa prenotazione.")
@@ -421,7 +522,15 @@ def lista_referto_by_prenotazione(id_prenotazione: int, db: Session = Depends(ge
 # Rotta per leggere tutti i referti emessi in una specifica data
 @app.get("/referti/data/{data_emissione}", response_model=list[schemas.RefertoResponse])
 def lista_referti_by_data(data_emissione: date, db: Session = Depends(get_db), current_user: models.Account = Depends(security.require_roles(models.RuoloUtente.medico))):
-    return crud.get_referti_by_data_emissione(db, data_emissione)
+    return (
+        db.query(models.Referto)
+        .join(models.Prenotazione)
+        .filter(
+            models.Referto.data_emissione == data_emissione,
+            models.Prenotazione.id_medico == current_user.id_account
+        )
+        .all()
+    )
 
 # Rotta per creare un nuovo referto
 @app.post("/referti/", response_model=schemas.RefertoResponse, status_code=201)
@@ -439,6 +548,12 @@ def create_referto(referto: schemas.RefertoCreate, db: Session = Depends(get_db)
     if crud.get_referto_by_id_prenotazione(db, referto.id_prenotazione):
         raise HTTPException(status_code=400, detail="Referto già presente per questa prenotazione.")
 
+    if cast(date, db_prenotazione.data_appuntamento) > date.today():
+        raise HTTPException(
+            status_code=400,
+            detail=f"La visita è prevista per il {db_prenotazione.data_appuntamento.strftime('%d/%m/%Y')}: il referto si emette dopo la visita."
+        )
+
     nuovo_referto = crud.create_referto(db, referto)
     db_prenotazione.stato_visita = models.StatoVisita.completata  # type: ignore
     db.commit()
@@ -448,12 +563,13 @@ def create_referto(referto: schemas.RefertoCreate, db: Session = Depends(get_db)
 # Rotta per modificare un referto esistente
 @app.patch("/referti/{id_referto}", response_model=schemas.RefertoResponse)
 def update_referto(id_referto: int, dati_aggiornamento: schemas.RefertoUpdate, db: Session = Depends(get_db), current_user: models.Account = Depends(security.require_roles(models.RuoloUtente.medico))):
-    db_referto = crud.update_referto(db, id_referto, dati_aggiornamento)
+    db_referto = crud.get_referto(db, id_referto)
 
     if not db_referto:
         raise HTTPException(status_code=404, detail="ID referto non presente a sistema.")
 
-    return db_referto
+    verifica_titolarita_medico(db, current_user, cast(int, db_referto.id_prenotazione))
+    return crud.update_referto(db, id_referto, dati_aggiornamento)
 
 # Rotta per cancellare un referto a sistema
 @app.delete("/referti/{id_referto}", response_model=schemas.RefertoResponse)
