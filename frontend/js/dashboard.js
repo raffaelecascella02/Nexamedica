@@ -25,6 +25,15 @@ function esc(valore) {
         .replaceAll("'", "&#39;");
 }
 
+// Converte una data ISO (AAAA-MM-GG) nel formato italiano GG/MM/AAAA.
+// Non usa new Date(): "2026-12-10" verrebbe interpretata come mezzanotte UTC
+// e in alcuni fusi orari mostrerebbe il giorno precedente.
+function formattaData(iso) {
+    if (!iso) return "—";
+    const [anno, mese, giorno] = iso.split("-");
+    return `${giorno}/${mese}/${anno}`;
+}
+
 // Filtra per stato/data e ordina per data appuntamento crescente (a parità di data, per ID)
 function filtraPrenotazioni(lista, statoId, dataId) {
     const stato = document.getElementById(statoId).value;
@@ -183,7 +192,7 @@ async function loadPazienteData() {
             refBody.innerHTML = referti.map(r => `
                 <tr>
                     <td>#${r.id_prenotazione}</td>
-                    <td>${r.data_emissione}</td>
+                    <td>${formattaData(r.data_emissione)}</td>
                     <td>${r.descrizione_sintomi ? esc(r.descrizione_sintomi) : "<em>Nessuno</em>"}</td>
                     <td>${esc(r.diagnosi)}</td>
                 </tr>
@@ -265,7 +274,7 @@ async function loadMedicoData() {
             refBody.innerHTML = referti.map(r => `
                 <tr>
                     <td>#${r.id_prenotazione}</td>
-                    <td>${r.data_emissione}</td>
+                    <td>${formattaData(r.data_emissione)}</td>
                     <td>${r.descrizione_sintomi ? esc(r.descrizione_sintomi) : "<em>Nessuno</em>"}</td>
                     <td>${esc(r.diagnosi)}</td>
                 </tr>
@@ -404,7 +413,7 @@ function renderPazientePrenotazioni() {
     prenBody.innerHTML = filtrate.map(p => `
         <tr>
             <td>#${p.id_prenotazione}</td>
-            <td>${p.data_appuntamento}</td>
+            <td>${formattaData(p.data_appuntamento)}</td>
             <td>${esc(p.luogo) || "—"}</td>
             <td><span class="badge ${getBadgeClass(p.stato_visita)}">${p.stato_visita}</span></td>
             <td>${renderPagamentoCell(p)}</td>
@@ -450,7 +459,7 @@ function renderMedicoPrenotazioni() {
             <tr>
                 <td>#${p.id_prenotazione}</td>
                 <td>${esc(nomePaziente)}</td>
-                <td>${p.data_appuntamento}</td>
+                <td>${formattaData(p.data_appuntamento)}</td>
                 <td>${esc(p.luogo) || "—"}</td>
                 <td><span class="badge ${getBadgeClass(p.stato_visita)}">${p.stato_visita}</span></td>
                 <td>${azioniHtml}</td>
@@ -483,7 +492,7 @@ function renderAdminPrenotazioni() {
                 <td>#${p.id_prenotazione}</td>
                 <td>${esc(nomePaziente)}</td>
                 <td>${esc(nomeMedico)}</td>
-                <td>${p.data_appuntamento}</td>
+                <td>${formattaData(p.data_appuntamento)}</td>
                 <td><span class="badge ${getBadgeClass(p.stato_visita)}">${p.stato_visita}</span></td>
                 <td>${renderPagamentoCell(p)}</td>
                 <td>${renderCostoCell(p)}</td>
@@ -509,6 +518,8 @@ function renderAdminPrenotazioni() {
 
 const domani = new Date();
 domani.setDate(domani.getDate() + 1);
-document.getElementById("inputDataAppuntamento").setAttribute("min", domani.toISOString().split("T")[0]);
+// Data locale, non UTC: tra mezzanotte e le 2 in Italia toISOString() restituirebbe ancora la data di oggi
+const domaniISO = `${domani.getFullYear()}-${String(domani.getMonth() + 1).padStart(2, "0")}-${String(domani.getDate()).padStart(2, "0")}`;
+document.getElementById("inputDataAppuntamento").setAttribute("min", domaniISO);
 
 initDashboard();
