@@ -3,8 +3,17 @@ import models, schemas, security
 from datetime import date
 
 #region AUTENTICAZIONE
+# Le email vengono salvate e confrontate sempre in minuscolo e senza spazi
+def normalizza_email(email: str) -> str:
+    return email.strip().lower()
+
 def get_account_by_email(db: Session, email: str):
-    return db.query(models.Account).filter(models.Account.email == email).first()
+    return db.query(models.Account).filter(models.Account.email == normalizza_email(email)).first()
+
+# True se l'email appartiene già a un account diverso da quello indicato (utile nei PATCH)
+def email_gia_registrata(db: Session, email: str, escludi_id: int | None = None) -> bool:
+    db_account = get_account_by_email(db, email)
+    return db_account is not None and bool(db_account.id_account != escludi_id)
 #endregion
 
 #region CONTROLLO DIPENDENZE
@@ -17,7 +26,7 @@ def esistono_prenotazioni(db: Session, campo, valore) -> bool:
 # CREATE
 def create_paziente(db: Session, paziente: schemas.PazienteCreate):
     db_paziente = models.Paziente(
-        email = paziente.email,
+        email = normalizza_email(paziente.email),
         hashed_password = security.get_password_hash(paziente.password),
         ruolo = models.RuoloUtente.paziente,
 
@@ -58,6 +67,8 @@ def update_paziente(db: Session, paziente_id: int, dati_aggiornamento: schemas.P
                 setattr(db_paziente, "hashed_password", security.get_password_hash(valore))
             elif chiave == "ruolo":
                 continue
+            elif chiave == "email":
+                setattr(db_paziente, "email", normalizza_email(valore))
             else:
                 setattr(db_paziente, chiave, valore)
 
@@ -89,7 +100,7 @@ def delete_paziente_by_cf(db: Session, codice_fiscale: str):
 # CREATE
 def create_medico(db: Session, medico: schemas.MedicoCreate):
     db_medico = models.Medico(
-        email = medico.email,
+        email = normalizza_email(medico.email),
         hashed_password = security.get_password_hash(medico.password),
         ruolo = models.RuoloUtente.medico,
 
@@ -127,6 +138,10 @@ def update_medico(db: Session, medico_id: int, dati_aggiornamento: schemas.Medic
                 setattr(db_medico, "hashed_password", security.get_password_hash(valore))
             elif chiave == "ruolo":
                 continue
+            elif chiave == "email":
+                setattr(db_medico, "email", normalizza_email(valore))
+            elif chiave == "matricola":
+                setattr(db_medico, "matricola", valore.upper())
             else:
                 setattr(db_medico, chiave, valore)
 
@@ -185,12 +200,7 @@ def update_prestazione(db: Session, prestazione_id: int, dati_aggiornamento: sch
             update_data = dati_aggiornamento.model_dump(exclude_unset=True)
         
             for chiave, valore in update_data.items():
-                if chiave == "password":
-                    setattr(db_prestazione, "hashed_password", security.get_password_hash(valore))
-                elif chiave == "ruolo":
-                    continue
-                else:
-                    setattr(db_prestazione, chiave, valore)
+                setattr(db_prestazione, chiave, valore)
     
             db.commit()
             db.refresh(db_prestazione)

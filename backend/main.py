@@ -1,6 +1,7 @@
 from fastapi import FastAPI, Depends, HTTPException
 from fastapi.security import OAuth2PasswordRequestForm
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from database import engine, get_db
 import models, crud, schemas, security
@@ -23,6 +24,14 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Esegue un'operazione CRUD trasformando le violazioni dei vincoli del DB in un errore HTTP gestito
+def esegui_con_controllo_integrita(db: Session, operazione, *args):
+    try:
+        return operazione(db, *args)
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Operazione in conflitto con dati già presenti (vincolo di unicità o di integrità).")
 
 # Rotta di test base per verificare che il server risponda
 @app.get("/")
@@ -80,8 +89,11 @@ def create_paziente(paziente: schemas.PazienteCreate, db: Session=Depends(get_db
 
     if db_paziente:
         raise HTTPException(status_code=400, detail="Codice Fiscale già registrato a sistema.")
-    
-    return crud.create_paziente(db, paziente)
+
+    if crud.email_gia_registrata(db, paziente.email):
+        raise HTTPException(status_code=400, detail="Email già registrata a sistema.")
+
+    return esegui_con_controllo_integrita(db, crud.create_paziente, paziente)
 
 # Rotta per l'aggiornamento di un paziente (payload parziale)
 @app.patch("/pazienti/{id_paziente}", response_model=schemas.PazienteResponse)
@@ -94,7 +106,15 @@ def update_paziente(id_paziente: int, aggiornamento_paziente: schemas.PazienteUp
     if not db_paziente:
         raise HTTPException(status_code=404, detail="ID paziente non presente a sistema.")
 
-    return crud.update_paziente(db, id_paziente, aggiornamento_paziente)
+    if aggiornamento_paziente.email and crud.email_gia_registrata(db, aggiornamento_paziente.email, escludi_id=id_paziente):
+        raise HTTPException(status_code=400, detail="Email già registrata a sistema.")
+
+    if aggiornamento_paziente.codice_fiscale:
+        db_cf = crud.get_paziente_by_cf(db, aggiornamento_paziente.codice_fiscale)
+        if db_cf and cast(int, db_cf.id_paziente) != id_paziente:
+            raise HTTPException(status_code=400, detail="Codice Fiscale già registrato a sistema.")
+
+    return esegui_con_controllo_integrita(db, crud.update_paziente, id_paziente, aggiornamento_paziente)
 
 # Rotta per l'eliminazione di un paziente a DB tramite ID (PK)
 @app.delete("/pazienti/{id_paziente}", response_model=schemas.PazienteResponse)
@@ -143,12 +163,15 @@ def lista_medico_by_id(id_medico: int, db: Session = Depends(get_db)):
 # Rotta per l'inserimento di un medico a DB
 @app.post("/medici/", response_model=schemas.MedicoResponse, status_code=201)
 def create_medico(medico: schemas.MedicoCreate, db: Session=Depends(get_db), current_user: models.Account = Depends(security.require_roles(models.RuoloUtente.admin))):
-    db_medico = crud.get_medico_by_matricola(db, matricola=medico.matricola)
+    db_medico = crud.get_medico_by_matricola(db, matricola=medico.matricola.upper())
 
     if db_medico:
         raise HTTPException(status_code=400, detail="Matricola già registrata a sistema.")
-    
-    return crud.create_medico(db, medico)
+
+    if crud.email_gia_registrata(db, medico.email):
+        raise HTTPException(status_code=400, detail="Email già registrata a sistema.")
+
+    return esegui_con_controllo_integrita(db, crud.create_medico, medico)
 
 # Rotta per l'aggiornamento di un medico (payload parziale)
 @app.patch("/medici/{id_medico}", response_model=schemas.MedicoResponse)
@@ -158,7 +181,15 @@ def update_medico(id_medico: int, aggiornamento_medico: schemas.MedicoUpdate, db
     if not db_medico:
         raise HTTPException(status_code=404, detail="ID medico non presente a sistema.")
 
-    return crud.update_medico(db, id_medico, aggiornamento_medico)
+    if aggiornamento_medico.email and crud.email_gia_registrata(db, aggiornamento_medico.email, escludi_id=id_medico):
+        raise HTTPException(status_code=400, detail="Email già registrata a sistema.")
+
+    if aggiornamento_medico.matricola:
+        db_matricola = crud.get_medico_by_matricola(db, aggiornamento_medico.matricola.upper())
+        if db_matricola and cast(int, db_matricola.id_medico) != id_medico:
+            raise HTTPException(status_code=400, detail="Matricola già registrata a sistema.")
+
+    return esegui_con_controllo_integrita(db, crud.update_medico, id_medico, aggiornamento_medico)
 
 # Rotta per l'eliminazione di un medico a DB tramite ID (PK)
 @app.delete("/medici/{id_medico}", response_model=schemas.MedicoResponse)

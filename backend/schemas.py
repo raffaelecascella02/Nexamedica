@@ -8,6 +8,12 @@ from models import RuoloUtente, Sesso, MansioneAmministratore, StatoPagamento, S
 NonEmptyStr = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)] # rimuove spazi inizio/fine; invalida stringhe vuote
 MatricolaStr = Annotated[str, StringConstraints(strip_whitespace=True, min_length=5, max_length=10)] # fa lo stesso tipo di controllo su stringa "matricola"
 
+# Verifica formale e checksum del codice fiscale (riusata in creazione e aggiornamento)
+def verifica_codice_fiscale(v: str) -> str:
+    if not codicefiscale.isvalid(v):
+        raise ValueError("Il codice fiscale non è valido: carattere di controllo errato")
+    return v
+
 #region ACCOUNT E AUTENTICAZIONE
 class AccountBase(BaseModel):
     email: EmailStr
@@ -41,9 +47,7 @@ class PazienteBase(AccountBase):
     @classmethod
     def valida_cin(cls, v: str) -> str:
         # La libreria verifica il checksum (sostanza)
-        if not codicefiscale.isvalid(v):
-            raise ValueError("Il codice fiscale non è valido: carattere di controllo errato")
-        return v
+        return verifica_codice_fiscale(v)
 
 class PazienteCreate(PazienteBase):
     password: str = Field(..., min_length=1)
@@ -63,6 +67,11 @@ class PazienteUpdate(BaseModel):
     indirizzo_domicilio: Optional[NonEmptyStr] = None
     recapito_telefonico: Optional[NonEmptyStr] = None
     password: Optional[str] = Field(None, min_length=1)
+
+    @field_validator("codice_fiscale")
+    @classmethod
+    def valida_cin(cls, v: Optional[str]) -> Optional[str]:
+        return verifica_codice_fiscale(v) if v is not None else v
 #endregion
 
 #region MEDICO
