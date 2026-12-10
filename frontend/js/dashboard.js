@@ -34,15 +34,36 @@ function formattaData(iso) {
     return `${giorno}/${mese}/${anno}`;
 }
 
-// Filtra per stato/data e ordina per data appuntamento crescente (a parità di data, per ID)
-function filtraPrenotazioni(lista, statoId, dataId) {
+const NOMI_MESI = ["Gennaio", "Febbraio", "Marzo", "Aprile", "Maggio", "Giugno",
+                   "Luglio", "Agosto", "Settembre", "Ottobre", "Novembre", "Dicembre"];
+
+// Popola il menu dei mesi con i soli mesi che contengono prenotazioni, in ordine cronologico,
+// mantenendo la scelta corrente se è ancora disponibile
+function aggiornaOpzioniMese(meseId, lista) {
+    const select = document.getElementById(meseId);
+    const selezionato = select.value;
+    const mesi = [...new Set(lista.map(p => p.data_appuntamento.slice(0, 7)))].sort();
+
+    select.innerHTML = `<option value="">Tutti i mesi</option>` + mesi.map(chiave => {
+        const [anno, mese] = chiave.split("-");
+        return `<option value="${chiave}">${NOMI_MESI[Number(mese) - 1]} ${anno}</option>`;
+    }).join("");
+    select.value = mesi.includes(selezionato) ? selezionato : "";
+}
+
+// Filtra per stato, mese (AAAA-MM) e giorno, poi ordina per data appuntamento crescente (a parità di data, per ID).
+// Il confronto sul mese usa il prefisso della data ISO: "2026-12-10".startsWith("2026-12")
+function filtraPrenotazioni(lista, statoId, meseId, dataId) {
+    aggiornaOpzioniMese(meseId, lista);
     const stato = document.getElementById(statoId).value;
+    const mese = document.getElementById(meseId).value;
     const data = document.getElementById(dataId).value;
     return lista
         .filter(p => {
             const matchStato = !stato || p.stato_visita === stato;
+            const matchMese = !mese || p.data_appuntamento.startsWith(mese);
             const matchData = !data || p.data_appuntamento === data;
-            return matchStato && matchData;
+            return matchStato && matchMese && matchData;
         })
         .sort((a, b) => a.data_appuntamento.localeCompare(b.data_appuntamento) || a.id_prenotazione - b.id_prenotazione);
 }
@@ -402,7 +423,7 @@ async function segnaSaldato(idPrenotazione) {
 // ==================== RENDERING TABELLE FILTRATE ====================
 
 function renderPazientePrenotazioni() {
-    const filtrate = filtraPrenotazioni(pazientePrenotazioniCache, "filtroStatoPaziente", "filtroDataPaziente");
+    const filtrate = filtraPrenotazioni(pazientePrenotazioniCache, "filtroStatoPaziente", "filtroMesePaziente", "filtroDataPaziente");
     const prenBody = document.getElementById("pazientePrenotazioniBody");
 
     if (!filtrate.length) {
@@ -423,7 +444,7 @@ function renderPazientePrenotazioni() {
 }
 
 function renderMedicoPrenotazioni() {
-    const filtrate = filtraPrenotazioni(medicoPrenotazioniCache, "filtroStatoMedico", "filtroDataMedico");
+    const filtrate = filtraPrenotazioni(medicoPrenotazioniCache, "filtroStatoMedico", "filtroMeseMedico", "filtroDataMedico");
     const prenBody = document.getElementById("medicoPrenotazioniBody");
 
     if (!filtrate.length) {
@@ -469,7 +490,7 @@ function renderMedicoPrenotazioni() {
 }
 
 function renderAdminPrenotazioni() {
-    const filtrate = filtraPrenotazioni(adminPrenotazioniCache, "filtroStatoAdmin", "filtroDataAdmin");
+    const filtrate = filtraPrenotazioni(adminPrenotazioniCache, "filtroStatoAdmin", "filtroMeseAdmin", "filtroDataAdmin");
     const prenBody = document.getElementById("adminPrenotazioniBody");
 
     if (!filtrate.length) {
@@ -503,15 +524,13 @@ function renderAdminPrenotazioni() {
 }
 
 [
-    ["filtroStatoPaziente", "filtroDataPaziente", "resetFiltriPaziente", renderPazientePrenotazioni],
-    ["filtroStatoMedico", "filtroDataMedico", "resetFiltriMedico", renderMedicoPrenotazioni],
-    ["filtroStatoAdmin", "filtroDataAdmin", "resetFiltriAdmin", renderAdminPrenotazioni]
-].forEach(([statoId, dataId, resetId, renderFn]) => {
-    document.getElementById(statoId).addEventListener("change", renderFn);
-    document.getElementById(dataId).addEventListener("change", renderFn);
+    ["filtroStatoPaziente", "filtroMesePaziente", "filtroDataPaziente", "resetFiltriPaziente", renderPazientePrenotazioni],
+    ["filtroStatoMedico", "filtroMeseMedico", "filtroDataMedico", "resetFiltriMedico", renderMedicoPrenotazioni],
+    ["filtroStatoAdmin", "filtroMeseAdmin", "filtroDataAdmin", "resetFiltriAdmin", renderAdminPrenotazioni]
+].forEach(([statoId, meseId, dataId, resetId, renderFn]) => {
+    [statoId, meseId, dataId].forEach(id => document.getElementById(id).addEventListener("change", renderFn));
     document.getElementById(resetId).addEventListener("click", () => {
-        document.getElementById(statoId).value = "";
-        document.getElementById(dataId).value = "";
+        [statoId, meseId, dataId].forEach(id => { document.getElementById(id).value = ""; });
         renderFn();
     });
 });
