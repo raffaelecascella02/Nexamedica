@@ -28,6 +28,19 @@ TRANSIZIONI_STATO_VISITA = {
 STATI_FINALI = {V.completata, V.cancellata}
 CAMPI_MODIFICABILI_DAL_MEDICO = {"stato_visita", "data_appuntamento", "luogo"}
 
+P = models.StatoPagamento
+
+# Passaggi di stato del pagamento ammessi su richiesta esplicita (PATCH).
+# "Da rimborsare" non è tra le destinazioni: lo imposta il sistema quando si cancella una visita già saldata.
+TRANSIZIONI_PAGAMENTO = {
+    P.da_saldare: {P.saldato},
+    P.saldato: set(),
+    P.da_rimborsare: {P.rimborsato},
+    P.rimborsato: set(),
+}
+# Stati che indicano un movimento economico avvenuto: la prenotazione va conservata come traccia contabile
+PAGAMENTI_REGISTRATI = {P.saldato, P.da_rimborsare, P.rimborsato}
+
 
 def esegui_con_controllo_integrita(db: Session, operazione, *args):
     """Esegue un'operazione CRUD trasformando le violazioni dei vincoli del DB in un errore 409."""
@@ -49,9 +62,13 @@ def verifica_titolarita_medico(db: Session, current_user: models.Account, id_pre
 
 def verifica_modifica_prenotazione(db: Session, db_prenotazione: models.Prenotazione,
                                    dati: schemas.PrenotazioneUpdate, current_user: models.Account) -> None:
-    """Applica le regole di dominio a una modifica parziale (PATCH) di una prenotazione; solleva HTTPException se violate."""
+    """
+    Applica le regole di dominio a una modifica parziale (PATCH) di una prenotazione; solleva HTTPException se violate.
+    Se la modifica cancella una visita già saldata, imposta il pagamento a "Da rimborsare".
+    """
     campi_inviati = set(dati.model_dump(exclude_unset=True))
     stato_attuale = cast(models.StatoVisita, db_prenotazione.stato_visita)
+    pagamento_attuale = cast(models.StatoPagamento, db_prenotazione.stato_pagamento)
 
     # Pagamenti e costi sono di competenza amministrativa
     if ha_ruolo(current_user, models.RuoloUtente.medico) and campi_inviati - CAMPI_MODIFICABILI_DAL_MEDICO:
@@ -68,8 +85,15 @@ def verifica_modifica_prenotazione(db: Session, db_prenotazione: models.Prenotaz
                 detail=f"Passaggio di stato non consentito: da '{stato_attuale.value}' a '{dati.stato_visita.value}'."
             )
 
-    if dati.stato_pagamento == models.StatoPagamento.saldato and stato_attuale == V.cancellata:
+    if dati.stato_pagamento == P.saldato and stato_attuale == V.cancellata:
         raise HTTPException(status_code=400, detail="Una visita cancellata non prevede pagamento.")
+
+    if dati.stato_pagamento is not None and dati.stato_pagamento != pagamento_attuale:
+        if dati.stato_pagamento not in TRANSIZIONI_PAGAMENTO[pagamento_attuale]:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Passaggio di stato del pagamento non consentito: da '{pagamento_attuale.value}' a '{dati.stato_pagamento.value}'."
+            )
 
     if dati.costo_applicato is not None:
         db_prestazione = crud.get_prestazione(db, cast(int, db_prenotazione.id_prestazione))
@@ -78,6 +102,10 @@ def verifica_modifica_prenotazione(db: Session, db_prenotazione: models.Prenotaz
                 status_code=400,
                 detail=f"Il costo applicato non può superare il costo base a catalogo ({db_prestazione.costo_base} €)."
             )
+
+    # Cancellare una visita già pagata non annulla il pagamento: nasce un debito della struttura verso il paziente
+    if dati.stato_visita == V.cancellata and pagamento_attuale == P.saldato:
+        dati.stato_pagamento = P.da_rimborsare
 
 
 def prepara_nuova_prenotazione(db: Session, prenotazione: schemas.PrenotazioneCreate, db_medico: models.Medico,
@@ -111,9 +139,18 @@ def prepara_nuova_prenotazione(db: Session, prenotazione: schemas.PrenotazioneCr
 
 
 def verifica_eliminazione_prenotazione(db: Session, db_prenotazione: models.Prenotazione, current_user: models.Account) -> None:
-    """Una prenotazione refertata non si elimina; il paziente può ritirare solo una richiesta ancora in attesa."""
+    """
+    Una prenotazione refertata o con un pagamento registrato non si elimina (si cancella, così resta la traccia
+    clinica e contabile); il paziente può ritirare solo una richiesta ancora in attesa.
+    """
     if crud.get_referto_by_id_prenotazione(db, cast(int, db_prenotazione.id_prenotazione)):
         raise HTTPException(status_code=409, detail="Impossibile eliminare una prenotazione già refertata.")
+
+    if cast(models.StatoPagamento, db_prenotazione.stato_pagamento) in PAGAMENTI_REGISTRATI:
+        raise HTTPException(
+            status_code=409,
+            detail="Sulla prenotazione risulta un pagamento: va cancellata, non eliminata, per conservare la traccia contabile."
+        )
 
     if ha_ruolo(current_user, models.RuoloUtente.paziente) and cast(models.StatoVisita, db_prenotazione.stato_visita) != V.in_attesa:
         raise HTTPException(status_code=400, detail="Puoi ritirare solo una richiesta ancora 'In attesa'.")

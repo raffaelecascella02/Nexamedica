@@ -199,6 +199,18 @@ def seed_storico(paz: dict, med: dict, pre: dict):
             db.add(models.Referto(id_prenotazione=prenotazione.id_prenotazione, data_emissione=giorno,
                                   descrizione_sintomi=sintomi, diagnosi=diagnosi))
 
+        # Visite saldate e poi cancellate: una ancora da rimborsare, una già rimborsata
+        for email_paz, email_med, visita, giorno, pagamento in [
+            ("luca.verdi@email.it", "bianchi@nexamedica.it", "Visita Dermatologica", passati[8], "Da rimborsare"),
+            ("mario.bianchi@email.it", "ferretti@nexamedica.it", "Visita Ortopedica", passati[25], "Rimborsato"),
+        ]:
+            db.add(models.Prenotazione(
+                id_paziente=paz[email_paz], id_medico=med[email_med], id_prestazione=pre[visita],
+                data_prenotazione=giorno - timedelta(days=12), data_appuntamento=giorno,
+                luogo=f"Reparto {reparti[med[email_med]]}", stato_visita=models.StatoVisita.cancellata,
+                costo_applicato=costi[pre[visita]], stato_pagamento=models.StatoPagamento(pagamento),
+            ))
+
         # Visita di ieri (giorno feriale) ancora da refertare: permette di mostrare l'emissione del referto dal frontend
         db.add(models.Prenotazione(
             id_paziente=paz["mario.bianchi@email.it"], id_medico=med["rossi@nexamedica.it"],
@@ -208,7 +220,7 @@ def seed_storico(paz: dict, med: dict, pre: dict):
             stato_pagamento=models.StatoPagamento.da_saldare,
         ))
         db.commit()
-        print(f"[OK DB] Inserite {len(storico)} visite completate con referto e 1 visita da refertare.")
+        print(f"[OK DB] Inserite {len(storico)} visite completate con referto, 2 visite cancellate con rimborso e 1 visita da refertare.")
     finally:
         db.close()
 

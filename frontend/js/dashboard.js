@@ -90,13 +90,16 @@ const perDataAppuntamento = (a, b) => a.data_appuntamento.localeCompare(b.data_a
 const nomePaziente = id => mappaPazientiCache[id] || `Paziente #${id}`;
 const nomeMedico = id => mappaMediciCache[id] || `Medico #${id}`;
 const nomePrestazione = id => mappaPrestazioniCache[id] || `Prestazione #${id}`;
-// Una visita cancellata non ha pagamento dovuto: il filtro usa la stessa etichetta mostrata in tabella
-const statoPagamentoVisibile = p => p.stato_visita === "Cancellata" ? "Non dovuto" : p.stato_pagamento;
+// Una visita cancellata e mai pagata non ha importo dovuto; se era stata pagata resta visibile il rimborso.
+// Tabella e filtro usano la stessa etichetta.
+const statoPagamentoVisibile = p =>
+    (p.stato_visita === "Cancellata" && p.stato_pagamento === "Da saldare") ? "Non dovuto" : p.stato_pagamento;
 
 // Configurazione dei filtri di ogni tabella
 const FILTRI = {
     prenotazioniPaziente: [
         { id: "filtroStatoPaziente", valore: p => p.stato_visita, confronto: "uguale" },
+        { id: "filtroPagamentoPaziente", valore: statoPagamentoVisibile, confronto: "uguale" },
         { id: "filtroMesePaziente", valore: p => p.data_appuntamento, confronto: "prefisso" },
         { id: "filtroDataPaziente", valore: p => p.data_appuntamento, confronto: "uguale" }
     ],
@@ -129,15 +132,13 @@ function arricchisciReferti(referti, prenotazioni) {
 }
 
 function renderPagamentoCell(prenotazione) {
-    if (prenotazione.stato_visita === "Cancellata") {
-        return `<span class="badge bg-secondary">Non dovuto</span>`;
-    }
-    return `<span class="badge ${getBadgeClass(prenotazione.stato_pagamento)}">${prenotazione.stato_pagamento}</span>`;
+    const etichetta = statoPagamentoVisibile(prenotazione);
+    return `<span class="badge ${getBadgeClass(etichetta)}">${etichetta}</span>`;
 }
 
 function renderCostoCell(prenotazione) {
     const importo = `€ ${Number(prenotazione.costo_applicato).toFixed(2)}`;
-    if (prenotazione.stato_visita === "Cancellata") {
+    if (statoPagamentoVisibile(prenotazione) === "Non dovuto") {
         return `<span class="text-muted text-decoration-line-through">${importo}</span>`;
     }
     return importo;
@@ -189,7 +190,10 @@ function getBadgeClass(stato) {
         case "Saldato":
             return "bg-success";
         case "Cancellata":
+        case "Da rimborsare":
             return "bg-danger";
+        case "Rimborsato":
+            return "bg-light text-dark border";
         default:
             return "bg-secondary";
     }
@@ -474,13 +478,13 @@ async function loadAdminData() {
 }
 
 // Aggiorna lo stato di pagamento a 'Saldato' (Admin)
-async function segnaSaldato(idPrenotazione) {
+async function aggiornaPagamento(idPrenotazione, nuovoStato) {
     try {
         await apiFetch(`/prenotazioni/${idPrenotazione}`, {
             method: "PATCH",
-            body: JSON.stringify({ stato_pagamento: "Saldato" })
+            body: JSON.stringify({ stato_pagamento: nuovoStato })
         });
-        showAlert(`Pagamento della prenotazione #${idPrenotazione} registrato come Saldato.`, "success");
+        showAlert(`Pagamento della prenotazione #${idPrenotazione} registrato come ${nuovoStato}.`, "success");
         await loadAdminData();
     } catch (err) {
         showAlert(`Errore aggiornamento pagamento: ${err.message}`);
@@ -597,11 +601,16 @@ function renderAdminPrenotazioni() {
     }
 
     prenBody.innerHTML = filtrate.map(p => {
-        const azionePagamento = (p.stato_pagamento === "Da saldare" && p.stato_visita !== "Cancellata")
-            ? `<button class="btn btn-success btn-sm" onclick="segnaSaldato(${p.id_prenotazione})">
+        let azionePagamento = `<span class="text-muted small">—</span>`;
+        if (p.stato_pagamento === "Da saldare" && p.stato_visita !== "Cancellata") {
+            azionePagamento = `<button class="btn btn-success btn-sm" onclick="aggiornaPagamento(${p.id_prenotazione}, 'Saldato')">
                    <i class="bi bi-cash-coin me-1"></i>Segna Saldato
-               </button>`
-            : `<span class="text-muted small">—</span>`;
+               </button>`;
+        } else if (p.stato_pagamento === "Da rimborsare") {
+            azionePagamento = `<button class="btn btn-outline-danger btn-sm" onclick="aggiornaPagamento(${p.id_prenotazione}, 'Rimborsato')">
+                   <i class="bi bi-arrow-return-left me-1"></i>Segna Rimborsato
+               </button>`;
+        }
 
         return `
             <tr>

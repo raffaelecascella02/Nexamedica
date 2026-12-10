@@ -99,16 +99,16 @@ python -m http.server 5500 --directory frontend
     > indirizzo email: rossi@nexamedica.it\
     > password: medico123
 
-    * 👤**Admin:** controlla i KPI, gestisce i pagamenti (Da saldare → Saldato, con Non dovuto e costo barrato sulle visite cancellate) e consulta il catalogo.
+    * 👤**Admin:** controlla i KPI, gestisce i pagamenti (Da saldare → Saldato; le visite cancellate risultano Non dovuto se mai pagate, Da rimborsare → Rimborsato se già saldate) e consulta il catalogo.
     > 📄**Credenziali di un amministratore di test:**\
     > indirizzo email: admin@nexamedica.it\
     > password: admin123
 
 ### 7. Test di regressione
-La cartella `tests/` contiene una suite di 51 controlli automatici che verifica:
+La cartella `tests/` contiene una suite di 59 controlli automatici che verifica:
 integrità referenziale e mancato riuso degli ID, unicità di email, codice fiscale e matricola,
 regole di dominio sulle prenotazioni (finestra di un anno, weekend, ciclo di vita della visita),
-autorizzazioni per ruolo, titolarità dei referti e coerenza tra codice fiscale, data di nascita e sesso.
+autorizzazioni per ruolo, titolarità dei referti, coerenza tra codice fiscale, data di nascita e sesso e gestione dei rimborsi.
 
 Il test lavora su una copia temporanea della cartella `backend/`: il database di sviluppo non viene modificato.
 
@@ -116,7 +116,7 @@ Il test lavora su una copia temporanea della cartella `backend/`: il database di
 pip install httpx          # richiesto dal TestClient di FastAPI, solo per i test
 python tests/test_regressione.py backend
 ```
-Risultato atteso: `RISULTATO: 51 superati, 0 falliti`.
+Risultato atteso: `RISULTATO: 59 superati, 0 falliti`.
 
 ### 8. Struttura del backend
 ```
