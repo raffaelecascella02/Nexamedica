@@ -23,8 +23,8 @@ def check(nome, ottenuto, atteso):
     print(("PASS" if esito else "FAIL"), f"{nome}: ottenuto {ottenuto}, atteso {atteso}")
 def tok(e,p): return {"Authorization": "Bearer "+c.post("/login", data={"username":e,"password":p}).json()["access_token"]}
 A = tok("admin@x.it","a")
-def paz(email, cf, nome):
-    return c.post("/pazienti/", json=dict(email=email, ruolo="paziente", nome=nome, cognome="T", sesso="M", codice_fiscale=cf, indirizzo_residenza="x", indirizzo_domicilio="x", recapito_telefonico="1", password="p"))
+def paz(email, cf, nome, data_nascita, sesso="M"):
+    return c.post("/pazienti/", json=dict(email=email, ruolo="paziente", nome=nome, cognome="T", sesso=sesso, data_nascita=data_nascita, codice_fiscale=cf, indirizzo_residenza="x", indirizzo_domicilio="x", recapito_telefonico="1", password="p"))
 def wd(start, n=1):
     d=start
     for _ in range(n):
@@ -41,17 +41,28 @@ def prenota(H, pid, giorno, **extra):
     return c.post("/prenotazioni/", headers=H, json=body)
 
 print("--- Riuso ID e dati orfani ---")
-p1 = paz("Mario@X.it ","RSSMRA80A01H501U","Mario").json()["id_paziente"]; P1 = tok("mario@x.it","p")
+p1 = paz("Mario@X.it ","RSSMRA80A01H501U","Mario","1980-01-01").json()["id_paziente"]; P1 = tok("mario@x.it","p")
 check("email salvata normalizzata (login in minuscolo)", "Authorization" in P1, True)
 b1 = prenota(P1, p1, d1).json()
 check("DELETE paziente con prenotazioni", c.delete(f"/pazienti/{p1}", headers=A).status_code, 409)
-p2 = paz("anna@x.it","VRDNNA90A41F205M","Anna").json()["id_paziente"]; P2 = tok("anna@x.it","p")
+p2 = paz("anna@x.it","VRDNNA90A41F205M","Anna","1990-01-01","F").json()["id_paziente"]; P2 = tok("anna@x.it","p")
 check("nuovo paziente NON riceve l'ID di un account eliminato", p2 != p1, True)
 check("Anna non vede prenotazioni altrui", c.get("/prenotazioni/", headers=P2).json(), [])
-tmp = paz("temp@x.it","BNCLGU85C15F205A","Temp").json()["id_paziente"]
+tmp = paz("temp@x.it","BNCLGU85C15F205A","Temp","1985-03-15").json()["id_paziente"]
 check("DELETE paziente senza prenotazioni", c.delete(f"/pazienti/{tmp}", headers=A).status_code, 200)
-nuovo = paz("nuovo@x.it","BNCLGU85C15F205A","Nuovo").json()["id_paziente"]
+nuovo = paz("nuovo@x.it","BNCLGU85C15F205A","Nuovo","1985-03-15").json()["id_paziente"]
 check("ID dell'ultimo account eliminato non riusato", nuovo != tmp, True)
+
+print("--- Anagrafica: coerenza tra codice fiscale, data di nascita e sesso ---")
+check("data di nascita diversa da quella nel CF", paz("x1@x.it","GLLGNN70A01F205G","Gianni","1971-01-01").status_code, 422)
+check("sesso diverso da quello nel CF", paz("x2@x.it","GLLGNN70A01F205G","Gianni","1970-01-01","F").status_code, 422)
+check("data di nascita nel futuro", paz("x3@x.it","GLLGNN70A01F205G","Gianni", str(date.today() + timedelta(days=1))).status_code, 422)
+r = paz("sam@x.it","BNCSMA95H20H501Q","Sam","1995-06-20","Altro")
+check("sesso 'Altro' con data coerente", r.status_code, 201)
+check("data di nascita restituita dall'API", r.json().get("data_nascita"), "1995-06-20")
+check("codice fiscale omocodico accettato", paz("omo@x.it","RSSMRA80A01H50MM","Omo","1980-01-01").status_code, 201)
+check("PATCH data di nascita incoerente", c.patch(f"/pazienti/{p2}", headers=P2, json=dict(data_nascita="1991-01-01")).status_code, 422)
+check("PATCH sesso incoerente", c.patch(f"/pazienti/{p2}", headers=P2, json=dict(sesso="M")).status_code, 422)
 
 print("--- Catalogo ---")
 pr2 = c.post("/prestazioni/", headers=A, json=dict(nome_visita="Visita X", costo_base=50, specializzazione="Cardiologia")).json()["id_prestazione"]
@@ -60,7 +71,7 @@ check("GET dopo DELETE", c.get(f"/prestazioni/{pr2}").status_code, 404)
 check("DELETE prestazione usata da prenotazioni", c.delete(f"/prestazioni/{pr}", headers=A).status_code, 409)
 
 print("--- Unicità ---")
-check("email duplicata paziente (maiuscole diverse)", paz("ANNA@x.it","GLLGNN70A01F205G","Gianni").status_code, 400)
+check("email duplicata paziente (maiuscole diverse)", paz("ANNA@x.it","GLLGNN70A01F205G","Gianni","1970-01-01").status_code, 400)
 check("email duplicata medico", c.post("/medici/", headers=A, json=dict(email="anna@x.it", ruolo="medico", nome="M", cognome="R", matricola="MED009", specializzazione="C", reparto="C", password="m")).status_code, 400)
 check("matricola duplicata (minuscola)", c.post("/medici/", headers=A, json=dict(email="z@x.it", ruolo="medico", nome="M", cognome="R", matricola="MED001", specializzazione="C", reparto="C", password="m")).status_code, 400)
 check("PATCH email paziente verso email altrui", c.patch(f"/pazienti/{p2}", headers=P2, json=dict(email="mario@x.it")).status_code, 400)

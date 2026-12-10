@@ -4,6 +4,12 @@ const alertBox = document.getElementById("alertBox");
 const loginForm = document.getElementById("loginForm");
 const registerForm = document.getElementById("registerForm");
 
+// La data di nascita non può essere futura: limite impostato a oggi, in ora locale
+const oggi = new Date();
+document.getElementById("regDataNascita").setAttribute(
+    "max", `${oggi.getFullYear()}-${String(oggi.getMonth() + 1).padStart(2, "0")}-${String(oggi.getDate()).padStart(2, "0")}`
+);
+
 function showAlert(message, type = "danger") {
     alertBox.textContent = message;
     alertBox.className = `alert alert-${type}`;
@@ -62,6 +68,7 @@ registerForm.addEventListener("submit", async (e) => {
         nome: document.getElementById("regNome").value.trim(),
         cognome: document.getElementById("regCognome").value.trim(),
         sesso: document.getElementById("regSesso").value,
+        data_nascita: document.getElementById("regDataNascita").value,
         codice_fiscale: document.getElementById("regCF").value.trim().toUpperCase(),
         indirizzo_residenza: document.getElementById("regResidenza").value.trim(),
         indirizzo_domicilio: document.getElementById("regDomicilio").value.trim(),
@@ -80,7 +87,7 @@ registerForm.addEventListener("submit", async (e) => {
 
         if (!response.ok) {
             const msg = Array.isArray(data.detail)
-                ? data.detail[0].msg
+                ? data.detail[0].msg.replace(/^Value error, /, "")
                 : (data.detail || "Errore durante la registrazione.");
             showAlert(msg);
             return;

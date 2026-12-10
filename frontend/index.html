@@ -70,15 +70,20 @@
                     </div>
 
                     <div class="row g-2 mb-2">
-                        <div class="col-md-8">
+                        <div class="col-md-5">
                             <label for="regCF" class="form-label small">Codice Fiscale</label>
                             <input type="text" class="form-control form-control-sm text-uppercase" id="regCF" maxlength="16" placeholder="16 caratteri" required>
                         </div>
                         <div class="col-md-4">
+                            <label for="regDataNascita" class="form-label small">Data di nascita</label>
+                            <input type="date" class="form-control form-control-sm" id="regDataNascita" required>
+                        </div>
+                        <div class="col-md-3">
                             <label for="regSesso" class="form-label small">Sesso</label>
                             <select class="form-select form-select-sm" id="regSesso" required>
                                 <option value="M">M</option>
                                 <option value="F">F</option>
+                                <option value="Altro">Altro</option>
                             </select>
                         </div>
                     </div>

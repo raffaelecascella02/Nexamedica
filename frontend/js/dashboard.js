@@ -165,7 +165,7 @@ async function apiFetch(endpoint, options = {}) {
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
         const msg = Array.isArray(data.detail)
-            ? data.detail[0].msg
+            ? data.detail[0].msg.replace(/^Value error, /, "")
             : (data.detail || `Errore ${response.status}`);
         throw new Error(msg);
     }

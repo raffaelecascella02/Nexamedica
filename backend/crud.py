@@ -33,6 +33,7 @@ def create_paziente(db: Session, paziente: schemas.PazienteCreate):
         nome = paziente.nome,
         cognome = paziente.cognome,
         sesso = paziente.sesso,
+        data_nascita = paziente.data_nascita,
         codice_fiscale = paziente.codice_fiscale,
         indirizzo_residenza = paziente.indirizzo_residenza,
         indirizzo_domicilio = paziente.indirizzo_domicilio,
