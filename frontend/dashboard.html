@@ -53,7 +53,10 @@
                             <option value="Completata">Completata</option>
                             <option value="Cancellata">Cancellata</option>
                         </select>
-                        <input type="date" id="filtroDataPaziente" class="form-control form-control-sm w-auto">
+                        <select id="filtroMesePaziente" class="form-select form-select-sm w-auto" title="Filtra per mese">
+                            <option value="">Tutti i mesi</option>
+                        </select>
+                        <input type="date" id="filtroDataPaziente" class="form-control form-control-sm w-auto" title="Filtra per giorno">
                         <button id="resetFiltriPaziente" class="btn btn-outline-secondary btn-sm" title="Azzera filtri">
                             <i class="bi bi-arrow-counterclockwise"></i>
                         </button>
@@ -139,7 +142,10 @@
                             <option value="Completata">Completata</option>
                             <option value="Cancellata">Cancellata</option>
                         </select>
-                        <input type="date" id="filtroDataMedico" class="form-control form-control-sm w-auto">
+                        <select id="filtroMeseMedico" class="form-select form-select-sm w-auto" title="Filtra per mese">
+                            <option value="">Tutti i mesi</option>
+                        </select>
+                        <input type="date" id="filtroDataMedico" class="form-control form-control-sm w-auto" title="Filtra per giorno">
                         <button id="resetFiltriMedico" class="btn btn-outline-secondary btn-sm" title="Azzera filtri">
                             <i class="bi bi-arrow-counterclockwise"></i>
                         </button>
@@ -233,7 +239,10 @@
                             <option value="Completata">Completata</option>
                             <option value="Cancellata">Cancellata</option>
                         </select>
-                        <input type="date" id="filtroDataAdmin" class="form-control form-control-sm w-auto">
+                        <select id="filtroMeseAdmin" class="form-select form-select-sm w-auto" title="Filtra per mese">
+                            <option value="">Tutti i mesi</option>
+                        </select>
+                        <input type="date" id="filtroDataAdmin" class="form-control form-control-sm w-auto" title="Filtra per giorno">
                         <button id="resetFiltriAdmin" class="btn btn-outline-secondary btn-sm" title="Azzera filtri">
                             <i class="bi bi-arrow-counterclockwise"></i>
                         </button>
