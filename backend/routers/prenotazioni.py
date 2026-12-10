@@ -80,32 +80,7 @@ def create_prenotazione(prenotazione: schemas.PrenotazioneCreate, db: DbSession,
     if not db_prestazione:
         raise HTTPException(status_code=404, detail="ID prestazione non presente a sistema")
 
-    if cast(str, db_medico.specializzazione) != cast(str, db_prestazione.specializzazione):
-        raise HTTPException(
-            status_code=400,
-            detail=f"Il medico selezionato ({db_medico.specializzazione}) non è abilitato per questa prestazione ({db_prestazione.specializzazione})."
-        )
-    
-    db_duplicata = crud.get_prenotazione_duplicata(
-        db,
-        prenotazione.id_paziente,
-        prenotazione.id_medico,
-        prenotazione.id_prestazione,
-        prenotazione.data_appuntamento
-    )
-    if db_duplicata:
-        raise HTTPException(status_code=400, detail="Prenotazione già presente per questa data.")
-
-    if not prenotazione.luogo or ha_ruolo(current_user, models.RuoloUtente.paziente):
-        prenotazione.luogo = f"Reparto {db_medico.reparto}"
-
-    if ha_ruolo(current_user, models.RuoloUtente.paziente):
-        prenotazione.stato_visita = models.StatoVisita.in_attesa
-        prenotazione.stato_pagamento = models.StatoPagamento.da_saldare
-
-    # Una prenotazione nasce sempre aperta: "Completata" si ottiene solo con il referto
-    if prenotazione.stato_visita in servizi.STATI_FINALI:
-        raise HTTPException(status_code=400, detail="Una nuova prenotazione deve essere 'In attesa' o 'Programmata'.")
+    servizi.prepara_nuova_prenotazione(db, prenotazione, db_medico, db_prestazione, current_user)
 
     return crud.create_prenotazione(db, prenotazione, cast(float, db_prestazione.costo_base))
 
@@ -135,11 +110,6 @@ def delete_prenotazione(id_prenotazione: int, db: DbSession, current_user: Admin
     if ha_ruolo(current_user, models.RuoloUtente.paziente) and cast(int, db_prenotazione.id_paziente) != cast(int, current_user.id_account):
         raise HTTPException(status_code=403, detail="Non puoi cancellare la prenotazione di un altro paziente.")
 
-    if crud.get_referto_by_id_prenotazione(db, id_prenotazione):
-        raise HTTPException(status_code=409, detail="Impossibile eliminare una prenotazione già refertata.")
-
-    # Il paziente può ritirare solo una richiesta non ancora confermata dal medico
-    if ha_ruolo(current_user, models.RuoloUtente.paziente) and cast(models.StatoVisita, db_prenotazione.stato_visita) != models.StatoVisita.in_attesa:
-        raise HTTPException(status_code=400, detail="Puoi ritirare solo una richiesta ancora 'In attesa'.")
+    servizi.verifica_eliminazione_prenotazione(db, db_prenotazione, current_user)
 
     return crud.delete_prenotazione(db, id_prenotazione)

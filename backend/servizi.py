@@ -3,6 +3,7 @@ Regole di dominio condivise dalle rotte: ciclo di vita della visita, titolarità
 e traduzione delle violazioni di vincoli del database in errori HTTP gestiti.
 Le rotte si occupano di HTTP (parametri, autorizzazioni, risposte); qui stanno le regole del poliambulatorio.
 """
+from datetime import date
 from typing import cast
 
 from fastapi import HTTPException
@@ -77,3 +78,57 @@ def verifica_modifica_prenotazione(db: Session, db_prenotazione: models.Prenotaz
                 status_code=400,
                 detail=f"Il costo applicato non può superare il costo base a catalogo ({db_prestazione.costo_base} €)."
             )
+
+
+def prepara_nuova_prenotazione(db: Session, prenotazione: schemas.PrenotazioneCreate, db_medico: models.Medico,
+                               db_prestazione: models.CatalogoPrestazioni, current_user: models.Account) -> None:
+    """
+    Applica le regole di dominio a una nuova prenotazione e ne completa i valori decisi dal sistema.
+    Solleva HTTPException se la prenotazione non è ammessa.
+    """
+    if cast(str, db_medico.specializzazione) != cast(str, db_prestazione.specializzazione):
+        raise HTTPException(
+            status_code=400,
+            detail=f"Il medico selezionato ({db_medico.specializzazione}) non è abilitato per questa prestazione ({db_prestazione.specializzazione})."
+        )
+
+    if crud.get_prenotazione_duplicata(db, prenotazione.id_paziente, prenotazione.id_medico,
+                                       prenotazione.id_prestazione, prenotazione.data_appuntamento):
+        raise HTTPException(status_code=400, detail="Prenotazione già presente per questa data.")
+
+    # Il luogo è il reparto del medico, salvo indicazione diversa dell'amministrazione
+    if not prenotazione.luogo or ha_ruolo(current_user, models.RuoloUtente.paziente):
+        prenotazione.luogo = f"Reparto {db_medico.reparto}"
+
+    # La richiesta del paziente nasce sempre in attesa di conferma e da saldare
+    if ha_ruolo(current_user, models.RuoloUtente.paziente):
+        prenotazione.stato_visita = V.in_attesa
+        prenotazione.stato_pagamento = models.StatoPagamento.da_saldare
+
+    # Una prenotazione nasce sempre aperta: "Completata" si ottiene solo con il referto
+    if prenotazione.stato_visita in STATI_FINALI:
+        raise HTTPException(status_code=400, detail="Una nuova prenotazione deve essere 'In attesa' o 'Programmata'.")
+
+
+def verifica_eliminazione_prenotazione(db: Session, db_prenotazione: models.Prenotazione, current_user: models.Account) -> None:
+    """Una prenotazione refertata non si elimina; il paziente può ritirare solo una richiesta ancora in attesa."""
+    if crud.get_referto_by_id_prenotazione(db, cast(int, db_prenotazione.id_prenotazione)):
+        raise HTTPException(status_code=409, detail="Impossibile eliminare una prenotazione già refertata.")
+
+    if ha_ruolo(current_user, models.RuoloUtente.paziente) and cast(models.StatoVisita, db_prenotazione.stato_visita) != V.in_attesa:
+        raise HTTPException(status_code=400, detail="Puoi ritirare solo una richiesta ancora 'In attesa'.")
+
+
+def verifica_emissione_referto(db: Session, db_prenotazione: models.Prenotazione) -> None:
+    """Il referto si emette una sola volta, su una visita programmata e solo dopo la data della visita."""
+    if cast(models.StatoVisita, db_prenotazione.stato_visita) != V.programmata:
+        raise HTTPException(status_code=400, detail="Puoi emettere un referto solo per una visita in stato 'Programmata'.")
+
+    if crud.get_referto_by_id_prenotazione(db, cast(int, db_prenotazione.id_prenotazione)):
+        raise HTTPException(status_code=400, detail="Referto già presente per questa prenotazione.")
+
+    if cast(date, db_prenotazione.data_appuntamento) > date.today():
+        raise HTTPException(
+            status_code=400,
+            detail=f"La visita è prevista per il {db_prenotazione.data_appuntamento.strftime('%d/%m/%Y')}: il referto si emette dopo la visita."
+        )
