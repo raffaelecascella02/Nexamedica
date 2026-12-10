@@ -114,6 +114,18 @@ def update_paziente(id_paziente: int, aggiornamento_paziente: schemas.PazienteUp
         if db_cf and cast(int, db_cf.id_paziente) != id_paziente:
             raise HTTPException(status_code=400, detail="Codice Fiscale già registrato a sistema.")
 
+    # Se cambia uno tra codice fiscale, data di nascita e sesso, la coerenza va verificata
+    # combinando i valori nuovi con quelli già salvati per i campi non inviati
+    if {"codice_fiscale", "data_nascita", "sesso"} & aggiornamento_paziente.model_fields_set:
+        try:
+            schemas.verifica_coerenza_anagrafica(
+                aggiornamento_paziente.codice_fiscale or cast(str, db_paziente.codice_fiscale),
+                aggiornamento_paziente.data_nascita or cast(date, db_paziente.data_nascita),
+                aggiornamento_paziente.sesso or cast(models.Sesso, db_paziente.sesso),
+            )
+        except ValueError as errore:
+            raise HTTPException(status_code=422, detail=str(errore))
+
     return esegui_con_controllo_integrita(db, crud.update_paziente, id_paziente, aggiornamento_paziente)
 
 # Rotta per l'eliminazione di un paziente a DB tramite ID (PK)

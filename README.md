@@ -105,10 +105,10 @@ python -m http.server 5500 --directory frontend
     > password: admin123
 
 ### 7. Test di regressione
-La cartella `tests/` contiene una suite di 43 controlli automatici che verifica:
+La cartella `tests/` contiene una suite di 51 controlli automatici che verifica:
 integrità referenziale e mancato riuso degli ID, unicità di email, codice fiscale e matricola,
 regole di dominio sulle prenotazioni (finestra di un anno, weekend, ciclo di vita della visita),
-autorizzazioni per ruolo e titolarità dei referti.
+autorizzazioni per ruolo, titolarità dei referti e coerenza tra codice fiscale, data di nascita e sesso.
 
 Il test lavora su una copia temporanea della cartella `backend/`: il database di sviluppo non viene modificato.
 
@@ -116,4 +116,4 @@ Il test lavora su una copia temporanea della cartella `backend/`: il database di
 pip install httpx          # richiesto dal TestClient di FastAPI, solo per i test
 python tests/test_regressione.py backend
 ```
-Risultato atteso: `RISULTATO: 43 superati, 0 falliti`.
+Risultato atteso: `RISULTATO: 51 superati, 0 falliti`.

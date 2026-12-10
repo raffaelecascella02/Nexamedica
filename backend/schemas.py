@@ -1,4 +1,4 @@
-from pydantic import BaseModel, EmailStr, ConfigDict, Field, StringConstraints, field_validator
+from pydantic import BaseModel, EmailStr, ConfigDict, Field, StringConstraints, field_validator, model_validator
 from typing import Annotated, Optional
 from datetime import date
 import codicefiscale
@@ -8,15 +8,52 @@ from models import RuoloUtente, Sesso, MansioneAmministratore, StatoPagamento, S
 NonEmptyStr = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)] # rimuove spazi inizio/fine; invalida stringhe vuote
 MatricolaStr = Annotated[str, StringConstraints(strip_whitespace=True, min_length=5, max_length=10)] # fa lo stesso tipo di controllo su stringa "matricola"
 
-# Verifica del codice fiscale (riusata in creazione e aggiornamento).
-# isvalid() della libreria controlla solo il formato: il carattere di controllo
-# (16ª posizione) va ricalcolato dai primi 15 caratteri e confrontato.
+#region CODICE FISCALE E ANAGRAFICA
+# Formato del codice fiscale, omocodia compresa: in caso di codici identici l'Agenzia delle Entrate
+# sostituisce cifre con lettere (0=L, 1=M, 2=N, 3=P, 4=Q, 5=R, 6=S, 7=T, 8=U, 9=V) nelle posizioni numeriche.
+CIFRA_O_OMOCODIA = "[0-9LMNPQRSTUV]"
+CF_PATTERN = rf"^[A-Z]{{6}}{CIFRA_O_OMOCODIA}{{2}}[ABCDEHLMPRST]{CIFRA_O_OMOCODIA}{{2}}[A-Z]{CIFRA_O_OMOCODIA}{{3}}[A-Z]$"
+DECODIFICA_OMOCODIA = str.maketrans("LMNPQRSTUV", "0123456789")
+LETTERE_MESE = "ABCDEHLMPRST"   # A = gennaio ... T = dicembre
+
+# Verifica del codice fiscale (riusata in creazione e aggiornamento): il formato è garantito dal pattern,
+# il carattere di controllo (16ª posizione) va ricalcolato dai primi 15 caratteri e confrontato.
+# Nota: isvalid() della libreria controlla solo il formato e non ammette l'omocodia, quindi non si usa.
 def verifica_codice_fiscale(v: str) -> str:
-    if not codicefiscale.isvalid(v):
-        raise ValueError("Il codice fiscale non è valido: formato non riconosciuto")
     if codicefiscale.control_code(v[:15]) != v[15]:
         raise ValueError("Il codice fiscale non è valido: carattere di controllo errato")
     return v
+
+# Ricava dal codice fiscale giorno, mese, ultime due cifre dell'anno e sesso (per le donne il giorno è aumentato di 40)
+def dati_nascita_da_codice_fiscale(cf: str) -> tuple[int, int, int, str]:
+    anno = int(cf[6:8].translate(DECODIFICA_OMOCODIA))
+    mese = LETTERE_MESE.index(cf[8]) + 1
+    giorno = int(cf[9:11].translate(DECODIFICA_OMOCODIA))
+    sesso = "F" if giorno > 40 else "M"
+    return (giorno - 40 if giorno > 40 else giorno), mese, anno, sesso
+
+# Coerenza tra codice fiscale, data di nascita e sesso dichiarati.
+# Il codice riporta solo due cifre dell'anno, quindi il confronto sull'anno è modulo 100.
+# Con sesso "Altro" il controllo sul sesso non si applica: il codice fiscale prevede solo M/F.
+def verifica_coerenza_anagrafica(cf: str, data_nascita: date, sesso: Sesso) -> None:
+    giorno, mese, anno, sesso_cf = dati_nascita_da_codice_fiscale(cf)
+    if (data_nascita.day, data_nascita.month, data_nascita.year % 100) != (giorno, mese, anno):
+        raise ValueError(
+            f"La data di nascita non corrisponde al codice fiscale, che indica il {giorno:02d}/{mese:02d} "
+            f"di un anno che termina in {anno:02d}."
+        )
+    if sesso != Sesso.altro and sesso.value != sesso_cf:
+        raise ValueError(f"Il sesso indicato non corrisponde al codice fiscale, che indica '{sesso_cf}'.")
+
+# Data di nascita plausibile: non futura e non oltre 130 anni fa
+def verifica_data_nascita(v: date) -> date:
+    oggi = date.today()
+    if v > oggi:
+        raise ValueError("La data di nascita non può essere nel futuro.")
+    if v.year < oggi.year - 130:
+        raise ValueError("La data di nascita non è plausibile.")
+    return v
+#endregion
 
 #region ACCOUNT E AUTENTICAZIONE
 class AccountBase(BaseModel):
@@ -41,19 +78,30 @@ class PazienteBase(AccountBase):
     nome: NonEmptyStr
     cognome: NonEmptyStr
     sesso: Sesso
-    codice_fiscale: str = Field(..., pattern=r"^[A-Z]{6}\d{2}[A-Z]\d{2}[A-Z]\d{3}[A-Z]$")
+    data_nascita: date
+    codice_fiscale: str = Field(..., pattern=CF_PATTERN)
     indirizzo_residenza: NonEmptyStr
     indirizzo_domicilio: NonEmptyStr
     recapito_telefonico: NonEmptyStr
 
-    # check sulla validità del codice fiscale attraverso la libreria apposita
     @field_validator("codice_fiscale")
     @classmethod
     def valida_cin(cls, v: str) -> str:
         return verifica_codice_fiscale(v)
 
+    @field_validator("data_nascita")
+    @classmethod
+    def valida_data_nascita(cls, v: date) -> date:
+        return verifica_data_nascita(v)
+
 class PazienteCreate(PazienteBase):
     password: str = Field(..., min_length=1)
+
+    # Validazione tra più campi: si esegue dopo quella dei singoli campi, a dati già controllati
+    @model_validator(mode="after")
+    def valida_coerenza_anagrafica(self):
+        verifica_coerenza_anagrafica(self.codice_fiscale, self.data_nascita, self.sesso)
+        return self
 
 class PazienteResponse(PazienteBase):
     id_paziente: int
@@ -65,7 +113,8 @@ class PazienteUpdate(BaseModel):
     nome: Optional[NonEmptyStr] = None
     cognome: Optional[NonEmptyStr] = None
     sesso: Optional[Sesso] = None
-    codice_fiscale: Optional[str] = Field(None, pattern=r"^[A-Z]{6}\d{2}[A-Z]\d{2}[A-Z]\d{3}[A-Z]$")
+    data_nascita: Optional[date] = None
+    codice_fiscale: Optional[str] = Field(None, pattern=CF_PATTERN)
     indirizzo_residenza: Optional[NonEmptyStr] = None
     indirizzo_domicilio: Optional[NonEmptyStr] = None
     recapito_telefonico: Optional[NonEmptyStr] = None
@@ -75,6 +124,11 @@ class PazienteUpdate(BaseModel):
     @classmethod
     def valida_cin(cls, v: Optional[str]) -> Optional[str]:
         return verifica_codice_fiscale(v) if v is not None else v
+
+    @field_validator("data_nascita")
+    @classmethod
+    def valida_data_nascita(cls, v: Optional[date]) -> Optional[date]:
+        return verifica_data_nascita(v) if v is not None else v
 #endregion
 
 #region MEDICO

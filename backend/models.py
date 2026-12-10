@@ -68,6 +68,7 @@ class Paziente(Account):
     nome = Column(String, nullable=False)
     cognome = Column(String, nullable=False)
     sesso = Column(Enum(Sesso), nullable=False)
+    data_nascita = Column(Date, nullable=False)
     codice_fiscale = Column(String, nullable=False, unique=True, index=True)
     indirizzo_residenza = Column(String, nullable=False)
     indirizzo_domicilio = Column(String, nullable=False)
