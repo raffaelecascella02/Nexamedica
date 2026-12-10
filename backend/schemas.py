@@ -97,6 +97,13 @@ class PazienteBase(AccountBase):
 class PazienteCreate(PazienteBase):
     password: str = Field(..., min_length=1)
 
+    model_config = ConfigDict(json_schema_extra={"examples": [{
+        "email": "sam.bianchi@email.it", "ruolo": "paziente", "nome": "Sam", "cognome": "Bianchi",
+        "sesso": "Altro", "data_nascita": "1995-06-20", "codice_fiscale": "BNCSMA95H20H501Q",
+        "indirizzo_residenza": "Via Roma 1, Roma", "indirizzo_domicilio": "Via Roma 1, Roma",
+        "recapito_telefonico": "3330000000", "password": "paziente123"
+    }]})
+
     # Validazione tra più campi: si esegue dopo quella dei singoli campi, a dati già controllati
     @model_validator(mode="after")
     def valida_coerenza_anagrafica(self):
@@ -142,6 +149,11 @@ class MedicoBase(AccountBase):
 class MedicoCreate(MedicoBase):
     password: str = Field(..., min_length=1)
 
+    model_config = ConfigDict(json_schema_extra={"examples": [{
+        "email": "conti@nexamedica.it", "ruolo": "medico", "nome": "Laura", "cognome": "Conti",
+        "matricola": "MED004", "specializzazione": "Cardiologia", "reparto": "Cardiologia", "password": "medico123"
+    }]})
+
 class MedicoResponse(MedicoBase):
     id_medico: int
     model_config = ConfigDict(from_attributes=True)
@@ -177,7 +189,9 @@ class CatalogoPrestazioniBase(BaseModel):
     specializzazione: NonEmptyStr
 
 class CatalogoPrestazioniCreate(CatalogoPrestazioniBase):
-    pass
+    model_config = ConfigDict(json_schema_extra={"examples": [{
+        "nome_visita": "Ecocardiogramma", "costo_base": 110.0, "specializzazione": "Cardiologia"
+    }]})
 
 class CatalogoPrestazioniResponse(CatalogoPrestazioniBase):
     id_prestazione: int
@@ -218,6 +232,11 @@ class PrenotazioneBase(BaseModel):
     stato_pagamento: StatoPagamento
 
 class PrenotazioneCreate(PrenotazioneBase):
+    model_config = ConfigDict(json_schema_extra={"examples": [{
+        "id_paziente": 2, "id_medico": 5, "id_prestazione": 1, "data_appuntamento": "2027-01-12",
+        "stato_visita": "In attesa", "stato_pagamento": "Da saldare"
+    }]})
+
     luogo: Optional[NonEmptyStr] = None
     # Facoltativa: il server la sovrascrive sempre con la data odierna
     data_prenotazione: Optional[date] = None
@@ -256,6 +275,11 @@ class RefertoBase(BaseModel):
 class RefertoCreate(RefertoBase):
     # Facoltativa: il server la imposta alla data di emissione effettiva
     data_emissione: Optional[date] = None
+
+    model_config = ConfigDict(json_schema_extra={"examples": [{
+        "id_prenotazione": 10, "descrizione_sintomi": "Palpitazioni sporadiche sotto sforzo.",
+        "diagnosi": "Ritmo sinusale regolare. Controllo tra 6 mesi."
+    }]})
 
 class RefertoResponse(RefertoBase):
     id_referto: int
