@@ -117,3 +117,20 @@ pip install httpx          # richiesto dal TestClient di FastAPI, solo per i tes
 python tests/test_regressione.py backend
 ```
 Risultato atteso: `RISULTATO: 51 superati, 0 falliti`.
+
+### 8. Struttura del backend
+```
+backend/
+├── main.py             # creazione dell'app, CORS, metadati della documentazione, registrazione dei router
+├── routers/            # un router per risorsa: auth, pazienti, medici, prestazioni, prenotazioni, referti
+├── servizi.py          # regole di dominio: ciclo di vita della visita, titolarità dei referti, gestione dei conflitti
+├── dipendenze.py       # dipendenze riutilizzabili (sessione DB, ruoli ammessi) come tipi Annotated
+├── documentazione.py   # descrizione dell'API, sezioni e codici di errore mostrati in Swagger
+├── schemas.py          # validazione Pydantic (codice fiscale, coerenza anagrafica, date)
+├── models.py           # modello dati SQLAlchemy
+├── crud.py             # accesso ai dati
+├── security.py         # hashing delle password, JWT, controllo dei ruoli
+├── database.py         # connessione SQLite con foreign key attive
+└── seed.py             # dati di prova
+```
+La documentazione interattiva delle API è disponibile su http://127.0.0.1:8000/docs (Swagger UI) e http://127.0.0.1:8000/redoc.
