@@ -14,6 +14,8 @@ let medicoPrenotazioniCache = [];
 let adminPrenotazioniCache = [];
 let mappaPazientiCache = {};
 let mappaMediciCache = {};
+let mappaPrestazioniCache = {};
+let medicoRefertiCache = [];
 
 // Neutralizza i caratteri HTML nei testi inseriti dagli utenti prima di inserirli con innerHTML (prevenzione XSS)
 function esc(valore) {
@@ -37,12 +39,12 @@ function formattaData(iso) {
 const NOMI_MESI = ["Gennaio", "Febbraio", "Marzo", "Aprile", "Maggio", "Giugno",
                    "Luglio", "Agosto", "Settembre", "Ottobre", "Novembre", "Dicembre"];
 
-// Popola il menu dei mesi con i soli mesi che contengono prenotazioni, in ordine cronologico,
+// Popola un menu dei mesi con i soli mesi presenti nelle date indicate (ISO), in ordine cronologico,
 // mantenendo la scelta corrente se è ancora disponibile
-function aggiornaOpzioniMese(meseId, lista) {
+function aggiornaOpzioniMese(meseId, dateIso) {
     const select = document.getElementById(meseId);
     const selezionato = select.value;
-    const mesi = [...new Set(lista.map(p => p.data_appuntamento.slice(0, 7)))].sort();
+    const mesi = [...new Set(dateIso.filter(Boolean).map(d => d.slice(0, 7)))].sort();
 
     select.innerHTML = `<option value="">Tutti i mesi</option>` + mesi.map(chiave => {
         const [anno, mese] = chiave.split("-");
@@ -51,21 +53,79 @@ function aggiornaOpzioniMese(meseId, lista) {
     select.value = mesi.includes(selezionato) ? selezionato : "";
 }
 
-// Filtra per stato, mese (AAAA-MM) e giorno, poi ordina per data appuntamento crescente (a parità di data, per ID).
-// Il confronto sul mese usa il prefisso della data ISO: "2026-12-10".startsWith("2026-12")
-function filtraPrenotazioni(lista, statoId, meseId, dataId) {
-    aggiornaOpzioniMese(meseId, lista);
-    const stato = document.getElementById(statoId).value;
-    const mese = document.getElementById(meseId).value;
-    const data = document.getElementById(dataId).value;
-    return lista
-        .filter(p => {
-            const matchStato = !stato || p.stato_visita === stato;
-            const matchMese = !mese || p.data_appuntamento.startsWith(mese);
-            const matchData = !data || p.data_appuntamento === data;
-            return matchStato && matchMese && matchData;
-        })
-        .sort((a, b) => a.data_appuntamento.localeCompare(b.data_appuntamento) || a.id_prenotazione - b.id_prenotazione);
+// Minuscolo e senza accenti, per una ricerca testuale tollerante ("nicolo" trova "Nicolò")
+function normalizzaTesto(testo) {
+    return String(testo ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+}
+
+// Modi di confrontare il valore di una riga con la scelta fatta nel filtro
+const CONFRONTI = {
+    uguale: (valoreRiga, scelta) => valoreRiga === scelta,
+    prefisso: (valoreRiga, scelta) => valoreRiga.startsWith(scelta),          // mese: "2026-12-10" inizia con "2026-12"
+    testo: (valoreRiga, scelta) => normalizzaTesto(valoreRiga).includes(normalizzaTesto(scelta))
+};
+
+// Filtro generico: ogni filtro indica il controllo HTML (id), come ricavare il valore dalla riga e come confrontarlo.
+// Si applicano solo i filtri con un valore scelto; una riga resta se li soddisfa tutti.
+function applicaFiltri(lista, filtri) {
+    const attivi = filtri
+        .map(f => ({ ...f, scelta: document.getElementById(f.id).value.trim() }))
+        .filter(f => f.scelta !== "");
+    return lista.filter(riga => attivi.every(f => CONFRONTI[f.confronto](String(f.valore(riga) ?? ""), f.scelta)));
+}
+
+// Collega i filtri al rendering: i menu e le date ridisegnano al cambio, le ricerche mentre si scrive
+function collegaFiltri(filtri, resetId, renderFn) {
+    filtri.forEach(f => {
+        const evento = f.confronto === "testo" ? "input" : "change";
+        document.getElementById(f.id).addEventListener(evento, renderFn);
+    });
+    document.getElementById(resetId).addEventListener("click", () => {
+        filtri.forEach(f => { document.getElementById(f.id).value = ""; });
+        renderFn();
+    });
+}
+
+const perDataAppuntamento = (a, b) => a.data_appuntamento.localeCompare(b.data_appuntamento) || a.id_prenotazione - b.id_prenotazione;
+const nomePaziente = id => mappaPazientiCache[id] || `Paziente #${id}`;
+const nomeMedico = id => mappaMediciCache[id] || `Medico #${id}`;
+const nomePrestazione = id => mappaPrestazioniCache[id] || `Prestazione #${id}`;
+// Una visita cancellata non ha pagamento dovuto: il filtro usa la stessa etichetta mostrata in tabella
+const statoPagamentoVisibile = p => p.stato_visita === "Cancellata" ? "Non dovuto" : p.stato_pagamento;
+
+// Configurazione dei filtri di ogni tabella
+const FILTRI = {
+    prenotazioniPaziente: [
+        { id: "filtroStatoPaziente", valore: p => p.stato_visita, confronto: "uguale" },
+        { id: "filtroMesePaziente", valore: p => p.data_appuntamento, confronto: "prefisso" },
+        { id: "filtroDataPaziente", valore: p => p.data_appuntamento, confronto: "uguale" }
+    ],
+    prenotazioniMedico: [
+        { id: "filtroStatoMedico", valore: p => p.stato_visita, confronto: "uguale" },
+        { id: "filtroMeseMedico", valore: p => p.data_appuntamento, confronto: "prefisso" },
+        { id: "filtroDataMedico", valore: p => p.data_appuntamento, confronto: "uguale" },
+        { id: "cercaPazienteMedico", valore: p => nomePaziente(p.id_paziente), confronto: "testo" }
+    ],
+    refertiMedico: [
+        { id: "filtroMeseRefertiMedico", valore: r => r.data_emissione, confronto: "prefisso" },
+        { id: "cercaPazienteRefertiMedico", valore: r => nomePaziente(r.prenotazione?.id_paziente), confronto: "testo" }
+    ],
+    prenotazioniAdmin: [
+        { id: "filtroStatoAdmin", valore: p => p.stato_visita, confronto: "uguale" },
+        { id: "filtroPagamentoAdmin", valore: statoPagamentoVisibile, confronto: "uguale" },
+        { id: "filtroMeseAdmin", valore: p => p.data_appuntamento, confronto: "prefisso" },
+        { id: "filtroDataAdmin", valore: p => p.data_appuntamento, confronto: "uguale" },
+        { id: "filtroMedicoAdmin", valore: p => p.id_medico, confronto: "uguale" },
+        { id: "cercaPazienteAdmin", valore: p => nomePaziente(p.id_paziente), confronto: "testo" }
+    ]
+};
+
+// Affianca a ogni referto la prenotazione a cui si riferisce (data visita, prestazione, medico, paziente)
+function arricchisciReferti(referti, prenotazioni) {
+    const perId = Object.fromEntries(prenotazioni.map(p => [p.id_prenotazione, p]));
+    return referti
+        .map(r => ({ ...r, prenotazione: perId[r.id_prenotazione] }))
+        .sort((a, b) => b.data_emissione.localeCompare(a.data_emissione) || b.id_referto - a.id_referto);   // dal più recente
 }
 
 function renderPagamentoCell(prenotazione) {
@@ -201,18 +261,24 @@ async function loadPazienteData() {
             apiFetch("/medici/")
         ]);
 
+        mappaMediciCache = Object.fromEntries(medici.map(m => [m.id_medico, `Dr. ${m.nome} ${m.cognome}`]));
+        mappaPrestazioniCache = Object.fromEntries(prestazioni.map(pr => [pr.id_prestazione, pr.nome_visita]));
+
         // 1. Tabella Prenotazioni
         pazientePrenotazioniCache = prenotazioni;
         renderPazientePrenotazioni();
 
-        // 2. Tabella Referti
+        // 2. Tabella Referti (dal più recente)
         const refBody = document.getElementById("pazienteRefertiBody");
-        if (!referti.length) {
-            refBody.innerHTML = `<tr><td colspan="4" class="text-center text-muted py-3">Nessun referto disponibile.</td></tr>`;
+        const refertiCompleti = arricchisciReferti(referti, prenotazioni);
+        if (!refertiCompleti.length) {
+            refBody.innerHTML = `<tr><td colspan="6" class="text-center text-muted py-3">Nessun referto disponibile.</td></tr>`;
         } else {
-            refBody.innerHTML = referti.map(r => `
+            refBody.innerHTML = refertiCompleti.map(r => `
                 <tr>
-                    <td>#${r.id_prenotazione}</td>
+                    <td>${formattaData(r.prenotazione?.data_appuntamento)}</td>
+                    <td>${esc(nomePrestazione(r.prenotazione?.id_prestazione))}</td>
+                    <td>${esc(nomeMedico(r.prenotazione?.id_medico))}</td>
                     <td>${formattaData(r.data_emissione)}</td>
                     <td>${r.descrizione_sintomi ? esc(r.descrizione_sintomi) : "<em>Nessuno</em>"}</td>
                     <td>${esc(r.diagnosi)}</td>
@@ -274,33 +340,24 @@ document.getElementById("prenotazioneForm").addEventListener("submit", async (e)
 
 async function loadMedicoData() {
     try {
-        const [prenotazioni, referti, pazienti] = await Promise.all([
+        const [prenotazioni, referti, pazienti, prestazioni] = await Promise.all([
             apiFetch("/prenotazioni/"),
             apiFetch("/referti/"),
-            apiFetch("/pazienti/")
+            apiFetch("/pazienti/"),
+            apiFetch("/prestazioni/")
         ]);
 
-        // Mappa ID -> Nome Cognome per mostrare il nome del paziente in tabella
+        // Mappe ID -> nome per mostrare paziente e prestazione in tabella
         mappaPazientiCache = Object.fromEntries(
             pazienti.map(pz => [pz.id_paziente, `${pz.nome} ${pz.cognome}`])
         );
+        mappaPrestazioniCache = Object.fromEntries(prestazioni.map(pr => [pr.id_prestazione, pr.nome_visita]));
+
         medicoPrenotazioniCache = prenotazioni;
         renderMedicoPrenotazioni();
 
-        // Tabella Referti Emessi
-        const refBody = document.getElementById("medicoRefertiBody");
-        if (!referti.length) {
-            refBody.innerHTML = `<tr><td colspan="4" class="text-center text-muted py-3">Nessun referto emesso.</td></tr>`;
-        } else {
-            refBody.innerHTML = referti.map(r => `
-                <tr>
-                    <td>#${r.id_prenotazione}</td>
-                    <td>${formattaData(r.data_emissione)}</td>
-                    <td>${r.descrizione_sintomi ? esc(r.descrizione_sintomi) : "<em>Nessuno</em>"}</td>
-                    <td>${esc(r.diagnosi)}</td>
-                </tr>
-            `).join("");
-        }
+        medicoRefertiCache = arricchisciReferti(referti, prenotazioni);
+        renderMedicoReferti();
     } catch (err) {
         showAlert(`Errore nel caricamento dell'area medico: ${err.message}`);
     }
@@ -388,6 +445,16 @@ async function loadAdminData() {
         mappaMediciCache = Object.fromEntries(
             medici.map(m => [m.id_medico, `Dr. ${m.nome} ${m.cognome}`])
         );
+        mappaPrestazioniCache = Object.fromEntries(prestazioni.map(pr => [pr.id_prestazione, pr.nome_visita]));
+
+        // Menu dei medici del filtro, mantenendo la scelta corrente
+        const selectMedici = document.getElementById("filtroMedicoAdmin");
+        const medicoScelto = selectMedici.value;
+        selectMedici.innerHTML = `<option value="">Tutti i medici</option>` + medici.map(m =>
+            `<option value="${m.id_medico}">Dr. ${esc(m.nome)} ${esc(m.cognome)}</option>`
+        ).join("");
+        selectMedici.value = medici.some(m => String(m.id_medico) === medicoScelto) ? medicoScelto : "";
+
         adminPrenotazioniCache = prenotazioni;
         renderAdminPrenotazioni();
 
@@ -423,11 +490,12 @@ async function segnaSaldato(idPrenotazione) {
 // ==================== RENDERING TABELLE FILTRATE ====================
 
 function renderPazientePrenotazioni() {
-    const filtrate = filtraPrenotazioni(pazientePrenotazioniCache, "filtroStatoPaziente", "filtroMesePaziente", "filtroDataPaziente");
+    aggiornaOpzioniMese("filtroMesePaziente", pazientePrenotazioniCache.map(p => p.data_appuntamento));
+    const filtrate = applicaFiltri(pazientePrenotazioniCache, FILTRI.prenotazioniPaziente).sort(perDataAppuntamento);
     const prenBody = document.getElementById("pazientePrenotazioniBody");
 
     if (!filtrate.length) {
-        prenBody.innerHTML = `<tr><td colspan="6" class="text-center text-muted py-3">Nessuna prenotazione trovata con i filtri selezionati.</td></tr>`;
+        prenBody.innerHTML = `<tr><td colspan="8" class="text-center text-muted py-3">Nessuna prenotazione trovata con i filtri selezionati.</td></tr>`;
         return;
     }
 
@@ -435,6 +503,8 @@ function renderPazientePrenotazioni() {
         <tr>
             <td>#${p.id_prenotazione}</td>
             <td>${formattaData(p.data_appuntamento)}</td>
+            <td>${esc(nomePrestazione(p.id_prestazione))}</td>
+            <td>${esc(nomeMedico(p.id_medico))}</td>
             <td>${esc(p.luogo) || "—"}</td>
             <td><span class="badge ${getBadgeClass(p.stato_visita)}">${p.stato_visita}</span></td>
             <td>${renderPagamentoCell(p)}</td>
@@ -444,16 +514,16 @@ function renderPazientePrenotazioni() {
 }
 
 function renderMedicoPrenotazioni() {
-    const filtrate = filtraPrenotazioni(medicoPrenotazioniCache, "filtroStatoMedico", "filtroMeseMedico", "filtroDataMedico");
+    aggiornaOpzioniMese("filtroMeseMedico", medicoPrenotazioniCache.map(p => p.data_appuntamento));
+    const filtrate = applicaFiltri(medicoPrenotazioniCache, FILTRI.prenotazioniMedico).sort(perDataAppuntamento);
     const prenBody = document.getElementById("medicoPrenotazioniBody");
 
     if (!filtrate.length) {
-        prenBody.innerHTML = `<tr><td colspan="6" class="text-center text-muted py-3">Nessun appuntamento trovato con i filtri selezionati.</td></tr>`;
+        prenBody.innerHTML = `<tr><td colspan="7" class="text-center text-muted py-3">Nessun appuntamento trovato con i filtri selezionati.</td></tr>`;
         return;
     }
 
     prenBody.innerHTML = filtrate.map(p => {
-        const nomePaziente = mappaPazientiCache[p.id_paziente] || `Paziente #${p.id_paziente}`;
         let azioniHtml = `<span class="text-muted small">—</span>`;
 
         if (p.stato_visita === "In attesa") {
@@ -479,7 +549,8 @@ function renderMedicoPrenotazioni() {
         return `
             <tr>
                 <td>#${p.id_prenotazione}</td>
-                <td>${esc(nomePaziente)}</td>
+                <td>${esc(nomePaziente(p.id_paziente))}</td>
+                <td>${esc(nomePrestazione(p.id_prestazione))}</td>
                 <td>${formattaData(p.data_appuntamento)}</td>
                 <td>${esc(p.luogo) || "—"}</td>
                 <td><span class="badge ${getBadgeClass(p.stato_visita)}">${p.stato_visita}</span></td>
@@ -489,8 +560,35 @@ function renderMedicoPrenotazioni() {
     }).join("");
 }
 
+function renderMedicoReferti() {
+    aggiornaOpzioniMese("filtroMeseRefertiMedico", medicoRefertiCache.map(r => r.data_emissione));
+    const filtrati = applicaFiltri(medicoRefertiCache, FILTRI.refertiMedico);
+    const refBody = document.getElementById("medicoRefertiBody");
+
+    if (!medicoRefertiCache.length) {
+        refBody.innerHTML = `<tr><td colspan="6" class="text-center text-muted py-3">Nessun referto emesso.</td></tr>`;
+        return;
+    }
+    if (!filtrati.length) {
+        refBody.innerHTML = `<tr><td colspan="6" class="text-center text-muted py-3">Nessun referto trovato con i filtri selezionati.</td></tr>`;
+        return;
+    }
+
+    refBody.innerHTML = filtrati.map(r => `
+        <tr>
+            <td>${esc(nomePaziente(r.prenotazione?.id_paziente))}</td>
+            <td>${esc(nomePrestazione(r.prenotazione?.id_prestazione))}</td>
+            <td>${formattaData(r.prenotazione?.data_appuntamento)}</td>
+            <td>${formattaData(r.data_emissione)}</td>
+            <td>${r.descrizione_sintomi ? esc(r.descrizione_sintomi) : "<em>Nessuno</em>"}</td>
+            <td>${esc(r.diagnosi)}</td>
+        </tr>
+    `).join("");
+}
+
 function renderAdminPrenotazioni() {
-    const filtrate = filtraPrenotazioni(adminPrenotazioniCache, "filtroStatoAdmin", "filtroMeseAdmin", "filtroDataAdmin");
+    aggiornaOpzioniMese("filtroMeseAdmin", adminPrenotazioniCache.map(p => p.data_appuntamento));
+    const filtrate = applicaFiltri(adminPrenotazioniCache, FILTRI.prenotazioniAdmin).sort(perDataAppuntamento);
     const prenBody = document.getElementById("adminPrenotazioniBody");
 
     if (!filtrate.length) {
@@ -499,9 +597,6 @@ function renderAdminPrenotazioni() {
     }
 
     prenBody.innerHTML = filtrate.map(p => {
-        const nomePaziente = mappaPazientiCache[p.id_paziente] || `Paziente #${p.id_paziente}`;
-        const nomeMedico = mappaMediciCache[p.id_medico] || `Dr. ${p.id_medico}`;
-
         const azionePagamento = (p.stato_pagamento === "Da saldare" && p.stato_visita !== "Cancellata")
             ? `<button class="btn btn-success btn-sm" onclick="segnaSaldato(${p.id_prenotazione})">
                    <i class="bi bi-cash-coin me-1"></i>Segna Saldato
@@ -511,8 +606,8 @@ function renderAdminPrenotazioni() {
         return `
             <tr>
                 <td>#${p.id_prenotazione}</td>
-                <td>${esc(nomePaziente)}</td>
-                <td>${esc(nomeMedico)}</td>
+                <td>${esc(nomePaziente(p.id_paziente))}</td>
+                <td>${esc(nomeMedico(p.id_medico))}</td>
                 <td>${formattaData(p.data_appuntamento)}</td>
                 <td><span class="badge ${getBadgeClass(p.stato_visita)}">${p.stato_visita}</span></td>
                 <td>${renderPagamentoCell(p)}</td>
@@ -523,17 +618,10 @@ function renderAdminPrenotazioni() {
     }).join("");
 }
 
-[
-    ["filtroStatoPaziente", "filtroMesePaziente", "filtroDataPaziente", "resetFiltriPaziente", renderPazientePrenotazioni],
-    ["filtroStatoMedico", "filtroMeseMedico", "filtroDataMedico", "resetFiltriMedico", renderMedicoPrenotazioni],
-    ["filtroStatoAdmin", "filtroMeseAdmin", "filtroDataAdmin", "resetFiltriAdmin", renderAdminPrenotazioni]
-].forEach(([statoId, meseId, dataId, resetId, renderFn]) => {
-    [statoId, meseId, dataId].forEach(id => document.getElementById(id).addEventListener("change", renderFn));
-    document.getElementById(resetId).addEventListener("click", () => {
-        [statoId, meseId, dataId].forEach(id => { document.getElementById(id).value = ""; });
-        renderFn();
-    });
-});
+collegaFiltri(FILTRI.prenotazioniPaziente, "resetFiltriPaziente", renderPazientePrenotazioni);
+collegaFiltri(FILTRI.prenotazioniMedico, "resetFiltriMedico", renderMedicoPrenotazioni);
+collegaFiltri(FILTRI.refertiMedico, "resetFiltriRefertiMedico", renderMedicoReferti);
+collegaFiltri(FILTRI.prenotazioniAdmin, "resetFiltriAdmin", renderAdminPrenotazioni);
 
 const domani = new Date();
 domani.setDate(domani.getDate() + 1);

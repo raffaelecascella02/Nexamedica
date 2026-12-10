@@ -68,6 +68,8 @@
                             <tr>
                                 <th>ID</th>
                                 <th>Data Appuntamento</th>
+                                <th>Prestazione</th>
+                                <th>Medico</th>
                                 <th>Luogo</th>
                                 <th>Stato Visita</th>
                                 <th>Pagamento</th>
@@ -75,7 +77,7 @@
                             </tr>
                         </thead>
                         <tbody id="pazientePrenotazioniBody">
-                            <tr><td colspan="6" class="text-center text-muted py-3">Caricamento...</td></tr>
+                            <tr><td colspan="8" class="text-center text-muted py-3">Caricamento...</td></tr>
                         </tbody>
                     </table>
                 </div>
@@ -90,14 +92,16 @@
                     <table class="table table-hover align-middle mb-0">
                         <thead class="table-light">
                             <tr>
-                                <th>ID Prenotazione</th>
-                                <th>Data Emissione</th>
+                                <th>Data Visita</th>
+                                <th>Prestazione</th>
+                                <th>Medico</th>
+                                <th>Emesso il</th>
                                 <th>Sintomi</th>
                                 <th>Diagnosi</th>
                             </tr>
                         </thead>
                         <tbody id="pazienteRefertiBody">
-                            <tr><td colspan="4" class="text-center text-muted py-3">Caricamento...</td></tr>
+                            <tr><td colspan="6" class="text-center text-muted py-3">Caricamento...</td></tr>
                         </tbody>
                     </table>
                 </div>
@@ -146,6 +150,7 @@
                             <option value="">Tutti i mesi</option>
                         </select>
                         <input type="date" id="filtroDataMedico" class="form-control form-control-sm w-auto" title="Filtra per giorno">
+                        <input type="search" id="cercaPazienteMedico" class="form-control form-control-sm w-auto" placeholder="Cerca paziente" title="Cerca per nome o cognome">
                         <button id="resetFiltriMedico" class="btn btn-outline-secondary btn-sm" title="Azzera filtri">
                             <i class="bi bi-arrow-counterclockwise"></i>
                         </button>
@@ -157,6 +162,7 @@
                             <tr>
                                 <th>ID</th>
                                 <th>Paziente</th>
+                                <th>Prestazione</th>
                                 <th>Data Appuntamento</th>
                                 <th>Luogo</th>
                                 <th>Stato Visita</th>
@@ -164,7 +170,7 @@
                             </tr>
                         </thead>
                         <tbody id="medicoPrenotazioniBody">
-                            <tr><td colspan="6" class="text-center text-muted py-3">Caricamento...</td></tr>
+                            <tr><td colspan="7" class="text-center text-muted py-3">Caricamento...</td></tr>
                         </tbody>
                     </table>
                 </div>
@@ -172,21 +178,32 @@
 
             <!-- Referti emessi -->
             <div class="card shadow-sm border-0">
-                <div class="card-header bg-white fw-semibold">
-                    <i class="bi bi-file-earmark-medical me-2 text-success"></i>Referti emessi
+                <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <span class="fw-semibold"><i class="bi bi-file-earmark-medical me-2 text-success"></i>Referti emessi</span>
+                    <div class="d-flex flex-wrap gap-2">
+                        <select id="filtroMeseRefertiMedico" class="form-select form-select-sm w-auto" title="Filtra per mese di emissione">
+                            <option value="">Tutti i mesi</option>
+                        </select>
+                        <input type="search" id="cercaPazienteRefertiMedico" class="form-control form-control-sm w-auto" placeholder="Cerca paziente" title="Cerca per nome o cognome">
+                        <button id="resetFiltriRefertiMedico" class="btn btn-outline-secondary btn-sm" title="Azzera filtri">
+                            <i class="bi bi-arrow-counterclockwise"></i>
+                        </button>
+                    </div>
                 </div>
                 <div class="table-responsive">
                     <table class="table table-hover align-middle mb-0">
                         <thead class="table-light">
                             <tr>
-                                <th>ID Prenotazione</th>
-                                <th>Data Emissione</th>
+                                <th>Paziente</th>
+                                <th>Prestazione</th>
+                                <th>Data Visita</th>
+                                <th>Emesso il</th>
                                 <th>Sintomi</th>
                                 <th>Diagnosi</th>
                             </tr>
                         </thead>
                         <tbody id="medicoRefertiBody">
-                            <tr><td colspan="4" class="text-center text-muted py-3">Caricamento...</td></tr>
+                            <tr><td colspan="6" class="text-center text-muted py-3">Caricamento...</td></tr>
                         </tbody>
                     </table>
                 </div>
@@ -239,10 +256,20 @@
                             <option value="Completata">Completata</option>
                             <option value="Cancellata">Cancellata</option>
                         </select>
+                        <select id="filtroPagamentoAdmin" class="form-select form-select-sm w-auto" title="Filtra per pagamento">
+                            <option value="">Tutti i pagamenti</option>
+                            <option value="Da saldare">Da saldare</option>
+                            <option value="Saldato">Saldato</option>
+                            <option value="Non dovuto">Non dovuto</option>
+                        </select>
                         <select id="filtroMeseAdmin" class="form-select form-select-sm w-auto" title="Filtra per mese">
                             <option value="">Tutti i mesi</option>
                         </select>
                         <input type="date" id="filtroDataAdmin" class="form-control form-control-sm w-auto" title="Filtra per giorno">
+                        <select id="filtroMedicoAdmin" class="form-select form-select-sm w-auto" title="Filtra per medico">
+                            <option value="">Tutti i medici</option>
+                        </select>
+                        <input type="search" id="cercaPazienteAdmin" class="form-control form-control-sm w-auto" placeholder="Cerca paziente" title="Cerca per nome o cognome">
                         <button id="resetFiltriAdmin" class="btn btn-outline-secondary btn-sm" title="Azzera filtri">
                             <i class="bi bi-arrow-counterclockwise"></i>
                         </button>
