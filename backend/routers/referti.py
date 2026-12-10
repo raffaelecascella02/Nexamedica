@@ -94,17 +94,7 @@ def create_referto(referto: schemas.RefertoCreate, db: DbSession, current_user: 
     if cast(int, db_prenotazione.id_medico) != cast(int, current_user.id_account):
         raise HTTPException(status_code=403, detail="Non puoi emettere un referto per la prenotazione di un altro medico.")
 
-    if cast(models.StatoVisita, db_prenotazione.stato_visita) != models.StatoVisita.programmata:
-        raise HTTPException(status_code=400, detail="Puoi emettere un referto solo per una visita in stato 'Programmata'.")
-
-    if crud.get_referto_by_id_prenotazione(db, referto.id_prenotazione):
-        raise HTTPException(status_code=400, detail="Referto già presente per questa prenotazione.")
-
-    if cast(date, db_prenotazione.data_appuntamento) > date.today():
-        raise HTTPException(
-            status_code=400,
-            detail=f"La visita è prevista per il {db_prenotazione.data_appuntamento.strftime('%d/%m/%Y')}: il referto si emette dopo la visita."
-        )
+    servizi.verifica_emissione_referto(db, db_prenotazione)
 
     nuovo_referto = crud.create_referto(db, referto)
     db_prenotazione.stato_visita = models.StatoVisita.completata  # type: ignore
