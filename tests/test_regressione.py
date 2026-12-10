@@ -99,6 +99,21 @@ check("saldare visita cancellata", c.patch(f"/prenotazioni/{b1['id_prenotazione'
 b3 = prenota(P2, p2, d3).json()
 check("paziente ritira richiesta In attesa", c.delete(f"/prenotazioni/{b3['id_prenotazione']}", headers=P2).status_code, 200)
 
+print("--- Pagamenti e rimborsi ---")
+d4 = wd(oggi, 4)
+br = prenota(P2, p2, d4).json()
+check("admin salda una richiesta ancora in attesa", c.patch(f"/prenotazioni/{br['id_prenotazione']}", headers=A, json=dict(stato_pagamento="Saldato")).status_code, 200)
+check("paziente ritira una richiesta già pagata", c.delete(f"/prenotazioni/{br['id_prenotazione']}", headers=P2).status_code, 409)
+c.patch(f"/prenotazioni/{br['id_prenotazione']}", headers=M, json=dict(stato_visita="Programmata"))
+r = c.patch(f"/prenotazioni/{br['id_prenotazione']}", headers=M, json=dict(stato_visita="Cancellata"))
+check("medico cancella una visita già saldata", r.status_code, 200)
+check("il pagamento passa a 'Da rimborsare'", r.json().get("stato_pagamento"), "Da rimborsare")
+check("'Da rimborsare' -> 'Saldato'", c.patch(f"/prenotazioni/{br['id_prenotazione']}", headers=A, json=dict(stato_pagamento="Saldato")).status_code, 400)
+check("admin registra il rimborso", c.patch(f"/prenotazioni/{br['id_prenotazione']}", headers=A, json=dict(stato_pagamento="Rimborsato")).status_code, 200)
+check("admin elimina una prenotazione rimborsata", c.delete(f"/prenotazioni/{br['id_prenotazione']}", headers=A).status_code, 409)
+bx = prenota(P2, p2, wd(oggi, 5)).json()
+check("'Da rimborsare' impostato a mano", c.patch(f"/prenotazioni/{bx['id_prenotazione']}", headers=A, json=dict(stato_pagamento="Da rimborsare")).status_code, 400)
+
 print("--- Referti ---")
 check("referto per visita futura", c.post("/referti/", headers=M, json=dict(id_prenotazione=b2["id_prenotazione"], diagnosi="x")).status_code, 400)
 # visita passata inserita come farebbe il seed

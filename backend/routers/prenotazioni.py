@@ -85,7 +85,7 @@ def create_prenotazione(prenotazione: schemas.PrenotazioneCreate, db: DbSession,
     return crud.create_prenotazione(db, prenotazione, cast(float, db_prestazione.costo_base))
 
 # Rotta per modificare una prenotazione
-@router.patch("/{id_prenotazione}", response_model=schemas.PrenotazioneResponse, summary="Modifica di una prenotazione (stato, data, pagamento)", description="Transizioni ammesse: *In attesa* → *Programmata* o *Cancellata*; *Programmata* → *Cancellata*. *Completata* si ottiene solo emettendo il referto. Il medico modifica solo stato, data e luogo delle proprie visite; una visita chiusa accetta solo la registrazione del pagamento.", responses=errori(400, 401, 403, 404))
+@router.patch("/{id_prenotazione}", response_model=schemas.PrenotazioneResponse, summary="Modifica di una prenotazione (stato, data, pagamento)", description="Transizioni ammesse: *In attesa* → *Programmata* o *Cancellata*; *Programmata* → *Cancellata*. *Completata* si ottiene solo emettendo il referto. Il medico modifica solo stato, data e luogo delle proprie visite; una visita chiusa accetta solo modifiche al pagamento. Pagamento: *Da saldare* → *Saldato*; se una visita saldata viene cancellata, il pagamento passa automaticamente a *Da rimborsare*, poi *Rimborsato*.", responses=errori(400, 401, 403, 404))
 def update_prenotazione(id_prenotazione: int, dati_aggiornamento: schemas.PrenotazioneUpdate, db: DbSession, current_user: AdminOMedico):
     db_prenotazione = crud.get_prenotazione(db, id_prenotazione)
 
@@ -100,7 +100,7 @@ def update_prenotazione(id_prenotazione: int, dati_aggiornamento: schemas.Prenot
     return crud.update_prenotazione(db, id_prenotazione, dati_aggiornamento)
 
 # Rotta per cancellare una prenotazione presente nel sistema
-@router.delete("/{id_prenotazione}", response_model=schemas.PrenotazioneResponse, summary="Eliminazione o ritiro di una prenotazione", description="Il paziente può ritirare solo una propria richiesta *In attesa*. Una prenotazione refertata non si elimina (`409`).", responses=errori(400, 401, 403, 404, 409))
+@router.delete("/{id_prenotazione}", response_model=schemas.PrenotazioneResponse, summary="Eliminazione o ritiro di una prenotazione", description="Il paziente può ritirare solo una propria richiesta *In attesa*. Una prenotazione refertata o con un pagamento registrato non si elimina (`409`): va cancellata.", responses=errori(400, 401, 403, 404, 409))
 def delete_prenotazione(id_prenotazione: int, db: DbSession, current_user: AdminOPaziente):
     db_prenotazione = crud.get_prenotazione(db, id_prenotazione)
 

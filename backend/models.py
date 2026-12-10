@@ -22,6 +22,8 @@ class StatoVisita(str, enum.Enum):
 class StatoPagamento(str, enum.Enum):
     da_saldare = "Da saldare"
     saldato = "Saldato"
+    da_rimborsare = "Da rimborsare"   # visita saldata e poi cancellata: la struttura deve restituire l'importo
+    rimborsato = "Rimborsato"
 
 class MansioneAmministratore(str, enum.Enum):
     segreteria = "Segreteria"
