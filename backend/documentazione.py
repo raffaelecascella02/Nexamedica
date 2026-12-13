@@ -14,8 +14,9 @@ prenotazioni e referti, con controllo degli accessi basato sui ruoli (**admin**,
 
 ### Convenzioni
 * Date in formato ISO 8601 (`AAAA-MM-GG`); la localizzazione avviene nel frontend.
-* `400` regola di dominio violata · `401` token assente o non valido · `403` ruolo o titolarità insufficienti ·
-  `404` risorsa inesistente · `409` conflitto con dati collegati o duplicati · `422` dati non validi.
+* `400` regola di dominio violata (es. transizione di stato non consentita) · `401` token assente o non valido ·
+  `403` ruolo o titolarità insufficienti · `404` risorsa inesistente ·
+  `409` conflitto con dati già presenti (duplicati) o collegati (eliminazione bloccata) · `422` dati non validi.
 """
 
 TAG_METADATA = [
@@ -29,7 +30,7 @@ TAG_METADATA = [
 ]
 
 _DESCRIZIONI_ERRORI = {
-    400: "Regola di dominio violata (es. duplicato, transizione di stato non consentita)",
+    400: "Regola di dominio violata (es. transizione di stato non consentita, medico non abilitato alla prestazione)",
     401: "Token assente, scaduto o non valido",
     403: "Ruolo non autorizzato o risorsa di un altro utente",
     404: "Risorsa non trovata",

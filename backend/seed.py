@@ -245,8 +245,8 @@ def api_post(endpoint: str, payload: dict, token: Optional[str] = None, atteso: 
         err_body = e.read().decode("utf-8", errors="replace")
         if atteso and e.code == atteso:
             print(f"[OK {e.code} atteso] POST {endpoint} -> rifiutata come previsto")
-        elif e.code == 400:
-            print(f"[SKIP 400] POST {endpoint} -> già presente ({err_body})")
+        elif e.code == 409:
+            print(f"[SKIP 409] POST {endpoint} -> già presente ({err_body})")
         else:
             print(f"[ERR {e.code}] POST {endpoint} -> {err_body}")
         return None

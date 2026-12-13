@@ -32,20 +32,20 @@ def lista_paziente_by_id(id_paziente: int, db: DbSession, current_user: Qualsias
     return db_paziente
 
 # Rotta per l'inserimento di un paziente a DB
-@router.post("/", response_model=schemas.PazienteResponse, status_code=201, summary="Registrazione di un nuovo paziente", description="Rotta pubblica. Email e codice fiscale devono essere univoci; il codice fiscale (omocodia compresa) deve avere un carattere di controllo corretto ed essere coerente con data di nascita e sesso (con sesso *Altro* il controllo sul sesso non si applica).", responses=errori(400, 409))
+@router.post("/", response_model=schemas.PazienteResponse, status_code=201, summary="Registrazione di un nuovo paziente", description="Rotta pubblica. Email e codice fiscale devono essere univoci; il codice fiscale (omocodia compresa) deve avere un carattere di controllo corretto ed essere coerente con data di nascita e sesso (con sesso *Altro* il controllo sul sesso non si applica).", responses=errori(409))
 def create_paziente(paziente: schemas.PazienteCreate, db: DbSession):
     db_paziente = crud.get_paziente_by_cf(db, codice_fiscale=paziente.codice_fiscale)
 
     if db_paziente:
-        raise HTTPException(status_code=400, detail="Codice Fiscale già registrato a sistema.")
+        raise HTTPException(status_code=409, detail="Codice Fiscale già registrato a sistema.")
 
     if crud.email_gia_registrata(db, paziente.email):
-        raise HTTPException(status_code=400, detail="Email già registrata a sistema.")
+        raise HTTPException(status_code=409, detail="Email già registrata a sistema.")
 
     return servizi.esegui_con_controllo_integrita(db, crud.create_paziente, paziente)
 
 # Rotta per l'aggiornamento di un paziente (payload parziale)
-@router.patch("/{id_paziente}", response_model=schemas.PazienteResponse, summary="Modifica parziale dei dati di un paziente", description="Il paziente può modificare solo i propri dati. Se cambia uno tra codice fiscale, data di nascita e sesso, la coerenza è verificata sui valori risultanti.", responses=errori(400, 401, 403, 404, 409, 422))
+@router.patch("/{id_paziente}", response_model=schemas.PazienteResponse, summary="Modifica parziale dei dati di un paziente", description="Il paziente può modificare solo i propri dati. Se cambia uno tra codice fiscale, data di nascita e sesso, la coerenza è verificata sui valori risultanti.", responses=errori(401, 403, 404, 409, 422))
 def update_paziente(id_paziente: int, aggiornamento_paziente: schemas.PazienteUpdate, db: DbSession, current_user: AdminOPaziente):
     if ha_ruolo(current_user, models.RuoloUtente.paziente) and cast(int, current_user.id_account) != id_paziente:
         raise HTTPException(status_code=403, detail="Non puoi modificare i dati di un altro paziente.")
@@ -56,12 +56,12 @@ def update_paziente(id_paziente: int, aggiornamento_paziente: schemas.PazienteUp
         raise HTTPException(status_code=404, detail="ID paziente non presente a sistema.")
 
     if aggiornamento_paziente.email and crud.email_gia_registrata(db, aggiornamento_paziente.email, escludi_id=id_paziente):
-        raise HTTPException(status_code=400, detail="Email già registrata a sistema.")
+        raise HTTPException(status_code=409, detail="Email già registrata a sistema.")
 
     if aggiornamento_paziente.codice_fiscale:
         db_cf = crud.get_paziente_by_cf(db, aggiornamento_paziente.codice_fiscale)
         if db_cf and cast(int, db_cf.id_paziente) != id_paziente:
-            raise HTTPException(status_code=400, detail="Codice Fiscale già registrato a sistema.")
+            raise HTTPException(status_code=409, detail="Codice Fiscale già registrato a sistema.")
 
     # Se cambia uno tra codice fiscale, data di nascita e sesso, la coerenza va verificata
     # combinando i valori nuovi con quelli già salvati per i campi non inviati

@@ -64,7 +64,17 @@ pip install --upgrade pip
 pip install -r requirements.txt
 ```
 
-### 4. Avvio del server backend (FastAPI + Uvicorn)
+### 4. Configurazione (file `.env`)
+La chiave di firma dei token JWT e le origini CORS non sono scritte nel codice: si leggono da `backend/.env`, escluso dal repository.
+Copia il modello e inserisci una chiave casuale:
+```bash
+cd backend
+cp .env.example .env        # su Windows (PowerShell): Copy-Item .env.example .env
+python -c "import secrets; print(secrets.token_urlsafe(32))"    # incolla il risultato in SECRET_KEY
+```
+Senza `.env` il server parte comunque con una chiave temporanea, generata a ogni avvio: in quel caso il login va ripetuto dopo ogni riavvio.
+
+### 5. Avvio del server backend (FastAPI + Uvicorn)
 Il backend va avviato dalla cartella `backend/`, perché i moduli si importano tra loro come file locali (`from database import ...`). Il database SQLite (`backend/nexamedica.db`) viene creato automaticamente al primo avvio.
 ```bash
 cd backend
@@ -73,16 +83,14 @@ uvicorn main:app --reload --host 127.0.0.1 --port 8000
 * API Base URL: http://127.0.0.1:8000
 * Documentazione interattiva Swagger UI: http://127.0.0.1:8000/docs
 
-Facoltativo: per usare una chiave JWT diversa da quella di sviluppo, crea `backend/.env` con `SECRET_KEY=<stringa casuale lunga>`.
-
-### 5. Popolamento dati di prova (seed)
+### 6. Popolamento dati di prova (seed)
 Con il server acceso, da un secondo terminale nella cartella `backend/`:
 ```bash
 python seed.py
 ```
 Lo script crea l'amministratore, tre pazienti, tre medici, il catalogo prestazioni, alcune prenotazioni future (con date calcolate a partire da oggi) e uno storico di visite completate con referto. Può essere rilanciato: i dati già presenti vengono saltati. Per ripartire da zero, ferma il server ed elimina `backend/nexamedica.db`.
 
-### 6. Apertura del frontend e verifica dei ruoli
+### 7. Apertura del frontend e verifica dei ruoli
 1. Da un terzo terminale, nella cartella principale `Nexamedica/`, avvia un server statico e apri http://127.0.0.1:5500. Aprire `index.html` con doppio clic non funziona: il backend accetta richieste solo dalle origini configurate nella policy CORS.
 ```bash
 python -m http.server 5500 --directory frontend
@@ -104,11 +112,11 @@ python -m http.server 5500 --directory frontend
     > indirizzo email: admin@nexamedica.it\
     > password: admin123
 
-### 7. Test di regressione
-La cartella `tests/` contiene una suite di 59 controlli automatici che verifica:
+### 8. Test di regressione
+La cartella `tests/` contiene una suite di 65 controlli automatici che verifica:
 integrità referenziale e mancato riuso degli ID, unicità di email, codice fiscale e matricola,
 regole di dominio sulle prenotazioni (finestra di un anno, weekend, ciclo di vita della visita),
-autorizzazioni per ruolo, titolarità dei referti, coerenza tra codice fiscale, data di nascita e sesso e gestione dei rimborsi.
+autorizzazioni per ruolo, titolarità dei referti, coerenza tra codice fiscale, data di nascita e sesso, gestione dei rimborsi e configurazione (chiave JWT, policy CORS).
 
 Il test lavora su una copia temporanea della cartella `backend/`: il database di sviluppo non viene modificato.
 
@@ -116,9 +124,9 @@ Il test lavora su una copia temporanea della cartella `backend/`: il database di
 pip install httpx          # richiesto dal TestClient di FastAPI, solo per i test
 python tests/test_regressione.py backend
 ```
-Risultato atteso: `RISULTATO: 59 superati, 0 falliti`.
+Risultato atteso: `RISULTATO: 65 superati, 0 falliti`.
 
-### 8. Struttura del backend
+### 9. Struttura del backend
 ```
 backend/
 ├── main.py             # creazione dell'app, CORS, metadati della documentazione, registrazione dei router
@@ -130,7 +138,19 @@ backend/
 ├── models.py           # modello dati SQLAlchemy
 ├── crud.py             # accesso ai dati
 ├── security.py         # hashing delle password, JWT, controllo dei ruoli
+├── config.py           # configurazione da .env: chiave JWT, durata dei token, origini CORS
 ├── database.py         # connessione SQLite con foreign key attive
 └── seed.py             # dati di prova
 ```
 La documentazione interattiva delle API è disponibile su http://127.0.0.1:8000/docs (Swagger UI) e http://127.0.0.1:8000/redoc.
+
+Codici di errore usati in modo uniforme da tutte le rotte:
+
+| Codice | Significato |
+|---|---|
+| `400` | regola di dominio violata (es. passaggio di stato non consentito, medico non abilitato alla prestazione) |
+| `401` | token assente, scaduto o non valido |
+| `403` | ruolo non autorizzato o risorsa di un altro utente |
+| `404` | risorsa inesistente |
+| `409` | conflitto con dati già presenti (email, codice fiscale, matricola, prestazione o prenotazione duplicati) o collegati (eliminazione bloccata) |
+| `422` | dati non validi (formato, date, codice fiscale incoerente) |
