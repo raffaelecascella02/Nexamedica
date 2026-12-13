@@ -271,6 +271,7 @@ async function loadPazienteData() {
         // 1. Tabella Prenotazioni
         pazientePrenotazioniCache = prenotazioni;
         renderPazientePrenotazioni();
+        renderRiepilogoPaziente(prenotazioni);
 
         // 2. Tabella Referti (dal più recente)
         const refBody = document.getElementById("pazienteRefertiBody");
@@ -461,6 +462,7 @@ async function loadAdminData() {
 
         adminPrenotazioniCache = prenotazioni;
         renderAdminPrenotazioni();
+        renderGrafici(prenotazioni);
 
         // 3. Catalogo Prestazioni
         const catBody = document.getElementById("adminCatalogoBody");
@@ -489,6 +491,136 @@ async function aggiornaPagamento(idPrenotazione, nuovoStato) {
     } catch (err) {
         showAlert(`Errore aggiornamento pagamento: ${err.message}`);
     }
+}
+
+// ==================== GRAFICI (AREA ADMIN) ====================
+
+// Colori delle serie: sempre nello stesso ordine, così ogni voce mantiene il suo colore
+const COLORI_SERIE = { incassato: "#257de0", daIncassare: "#f47230", rimborsi: "#00b894" };
+const STATI_VISITA = ["In attesa", "Programmata", "Completata", "Cancellata"];
+const MESI_BREVI = ["Gen", "Feb", "Mar", "Apr", "Mag", "Giu", "Lug", "Ago", "Set", "Ott", "Nov", "Dic"];
+// Data locale in formato AAAA-MM-GG (non UTC: tra mezzanotte e le 2 in Italia toISOString() darebbe ancora il giorno prima)
+const dataLocaleISO = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const formattaEuro = v => v.toLocaleString("it-IT", { style: "currency", currency: "EUR" });
+const graficiAttivi = {};
+
+// Classifica l'importo di una prenotazione: incassato, da incassare, rimborso o nessuno (visita cancellata mai pagata)
+function vocePagamento(p) {
+    if (p.stato_pagamento === "Saldato") return "incassato";
+    if (p.stato_pagamento === "Da rimborsare" || p.stato_pagamento === "Rimborsato") return "rimborsi";
+    if (p.stato_pagamento === "Da saldare" && p.stato_visita !== "Cancellata") return "daIncassare";
+    return null;
+}
+
+// Somma gli importi per mese della visita (ultimi 12 mesi presenti nei dati)
+function datiIncassiPerMese(prenotazioni) {
+    const perMese = {};
+    for (const p of prenotazioni) {
+        const voce = vocePagamento(p);
+        if (!voce) continue;
+        const mese = p.data_appuntamento.slice(0, 7); // AAAA-MM
+        perMese[mese] ??= { incassato: 0, daIncassare: 0, rimborsi: 0 };
+        perMese[mese][voce] += Number(p.costo_applicato);
+    }
+    const mesi = Object.keys(perMese).sort().slice(-12);
+    return { mesi, perMese };
+}
+
+// Crea (o ricrea, dopo un aggiornamento dei dati) un grafico sul canvas indicato
+function disegnaGrafico(idCanvas, configurazione) {
+    graficiAttivi[idCanvas]?.destroy();
+    graficiAttivi[idCanvas] = new Chart(document.getElementById(idCanvas), configurazione);
+}
+
+// Riepilogo del paziente: prossima visita e somme per voce di pagamento (stesse regole dei grafici admin)
+function renderRiepilogoPaziente(prenotazioni) {
+    const somma = voce => prenotazioni.filter(p => vocePagamento(p) === voce)
+        .reduce((totale, p) => totale + Number(p.costo_applicato), 0);
+    const sommaStato = stato => prenotazioni.filter(p => p.stato_pagamento === stato)
+        .reduce((totale, p) => totale + Number(p.costo_applicato), 0);
+
+    document.getElementById("kpiPagato").textContent = formattaEuro(somma("incassato"));
+    document.getElementById("kpiDaPagare").textContent = formattaEuro(somma("daIncassare"));
+    document.getElementById("kpiRimborsi").textContent = formattaEuro(somma("rimborsi"));
+    const inArrivo = sommaStato("Da rimborsare");
+    document.getElementById("kpiRimborsiDettaglio").textContent = inArrivo ? `di cui ${formattaEuro(inArrivo)} da ricevere` : "";
+
+    // Prossima visita: la prima, in ordine di data, tra quelle future ancora in attesa o programmate
+    const oggi = dataLocaleISO(new Date());
+    const prossima = prenotazioni
+        .filter(p => p.data_appuntamento >= oggi && ["In attesa", "Programmata"].includes(p.stato_visita))
+        .sort((a, b) => a.data_appuntamento.localeCompare(b.data_appuntamento))[0];
+    document.getElementById("kpiProssimaVisita").textContent = prossima ? formattaData(prossima.data_appuntamento) : "Nessuna";
+    document.getElementById("kpiProssimaVisitaDettaglio").textContent = prossima
+        ? `${nomePrestazione(prossima.id_prestazione)} · ${prossima.stato_visita}` : "";
+}
+
+function renderGrafici(prenotazioni) {
+    // Se la libreria non è stata caricata (es. senza connessione) la dashboard funziona comunque, senza grafici
+    if (typeof Chart === "undefined") {
+        document.getElementById("riepilogoIncassi").textContent = "Grafici non disponibili: libreria Chart.js non caricata.";
+        return;
+    }
+
+    const assi = {
+        x: { grid: { display: false } },
+        y: { beginAtZero: true, grid: { color: "rgba(0,0,0,0.06)" }, border: { display: false } }
+    };
+
+    // 1. Incassi per mese: tre serie affiancate, importi in euro
+    const { mesi, perMese } = datiIncassiPerMese(prenotazioni);
+    const etichetteMesi = mesi.map(m => `${MESI_BREVI[Number(m.slice(5, 7)) - 1]} ${m.slice(2, 4)}`);
+    const serie = [
+        ["incassato", "Incassato"],
+        ["daIncassare", "Da incassare"],
+        ["rimborsi", "Rimborsi"]
+    ].map(([chiave, nome]) => ({
+        label: nome,
+        data: mesi.map(m => perMese[m][chiave]),
+        backgroundColor: COLORI_SERIE[chiave],
+        borderRadius: 4,
+        maxBarThickness: 28
+    }));
+
+    disegnaGrafico("graficoIncassi", {
+        type: "bar",
+        data: { labels: etichetteMesi, datasets: serie },
+        options: {
+            maintainAspectRatio: false,
+            scales: { ...assi, y: { ...assi.y, ticks: { callback: v => formattaEuro(v) } } },
+            plugins: {
+                legend: { position: "top", align: "start", labels: { boxWidth: 12, boxHeight: 12 } },
+                tooltip: { callbacks: { label: c => `${c.dataset.label}: ${formattaEuro(c.parsed.y)}` } }
+            }
+        }
+    });
+
+    const totale = chiave => mesi.reduce((somma, m) => somma + perMese[m][chiave], 0);
+    document.getElementById("riepilogoIncassi").textContent = mesi.length
+        ? `Totale: incassato ${formattaEuro(totale("incassato"))} · da incassare ${formattaEuro(totale("daIncassare"))} · rimborsi ${formattaEuro(totale("rimborsi"))}`
+        : "Nessun importo da mostrare.";
+
+    // 2. Visite per stato: una sola serie, barre orizzontali
+    const conteggi = STATI_VISITA.map(stato => prenotazioni.filter(p => p.stato_visita === stato).length);
+    disegnaGrafico("graficoStatiVisita", {
+        type: "bar",
+        data: {
+            labels: STATI_VISITA,
+            datasets: [{ label: "Visite", data: conteggi, backgroundColor: COLORI_SERIE.incassato, borderRadius: 4, maxBarThickness: 28 }]
+        },
+        options: {
+            indexAxis: "y",
+            maintainAspectRatio: false,
+            scales: {
+                x: { ...assi.y, ticks: { precision: 0 } },
+                y: { grid: { display: false } }
+            },
+            plugins: { legend: { display: false } }
+        }
+    });
+
+    document.getElementById("riepilogoStatiVisita").textContent =
+        STATI_VISITA.map((stato, i) => `${stato}: ${conteggi[i]}`).join(" · ");
 }
 
 // ==================== RENDERING TABELLE FILTRATE ====================
@@ -634,8 +766,6 @@ collegaFiltri(FILTRI.prenotazioniAdmin, "resetFiltriAdmin", renderAdminPrenotazi
 
 const domani = new Date();
 domani.setDate(domani.getDate() + 1);
-// Data locale, non UTC: tra mezzanotte e le 2 in Italia toISOString() restituirebbe ancora la data di oggi
-const domaniISO = `${domani.getFullYear()}-${String(domani.getMonth() + 1).padStart(2, "0")}-${String(domani.getDate()).padStart(2, "0")}`;
-document.getElementById("inputDataAppuntamento").setAttribute("min", domaniISO);
+document.getElementById("inputDataAppuntamento").setAttribute("min", dataLocaleISO(domani));
 
 initDashboard();

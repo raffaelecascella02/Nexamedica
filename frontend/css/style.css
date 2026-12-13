@@ -47,3 +47,8 @@ body {
 .nav-pills .nav-link {
     color: var(--nexa-primary);
 }
+/* Grafici della dashboard amministratore: altezza fissa, larghezza fluida */
+.grafico-contenitore {
+    position: relative;
+    height: 260px;
+}
