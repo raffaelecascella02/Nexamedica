@@ -173,11 +173,31 @@ async function apiFetch(endpoint, options = {}) {
     return data;
 }
 
+// Mostra un messaggio all'utente. Se l'errore nasce in una finestra aperta (modulo), compare dentro la finestra,
+// accanto ai campi da correggere; altrimenti in cima alla pagina, che viene portata in vista.
 function showAlert(message, type = "danger") {
+    const corpoModale = document.querySelector(".modal.show .modal-body");
+    if (corpoModale && type === "danger") {
+        let box = corpoModale.querySelector(".alert-modale");
+        if (!box) {
+            box = document.createElement("div");
+            box.setAttribute("role", "alert");
+            corpoModale.prepend(box);
+        }
+        box.textContent = message;
+        box.className = "alert alert-danger alert-modale";
+        return;
+    }
     const box = document.getElementById("dashboardAlert");
     box.textContent = message;
     box.className = `alert alert-${type}`;
+    box.scrollIntoView({ behavior: "smooth", block: "center" });
 }
+
+// All'apertura di una finestra si tolgono gli errori rimasti dal tentativo precedente
+document.addEventListener("show.bs.modal", e => {
+    e.target.querySelectorAll(".alert-modale").forEach(box => box.remove());
+});
 
 function getBadgeClass(stato) {
     switch (stato) {
