@@ -360,6 +360,7 @@ async function loadMedicoData() {
 
         medicoPrenotazioniCache = prenotazioni;
         renderMedicoPrenotazioni();
+        renderRiepilogoMedico(prenotazioni);
 
         medicoRefertiCache = arricchisciReferti(referti, prenotazioni);
         renderMedicoReferti();
@@ -555,6 +556,37 @@ function renderRiepilogoPaziente(prenotazioni) {
         ? `${nomePrestazione(prossima.id_prestazione)} · ${prossima.stato_visita}` : "";
 }
 
+// Riepilogo del medico: solo ciò che richiede un'azione (conferme, visite del giorno, referti arretrati)
+function renderRiepilogoMedico(prenotazioni) {
+    const oggi = dataLocaleISO(new Date());
+    const elencoPazienti = lista => {
+        if (!lista.length) return "nessuna";
+        const nomi = lista.slice(0, 2).map(p => nomePaziente(p.id_paziente));
+        return lista.length > 2 ? `${nomi.join(", ")} e altri ${lista.length - 2}` : nomi.join(", ");
+    };
+    const imposta = (id, valore, dettaglio) => {
+        document.getElementById(id).textContent = valore;
+        document.getElementById(`${id}Dettaglio`).textContent = dettaglio;
+    };
+
+    const daConfermare = prenotazioni.filter(p => p.stato_visita === "In attesa");
+    imposta("kpiDaConfermare", daConfermare.length, daConfermare.length === 1 ? "richiesta in attesa" : daConfermare.length ? "richieste in attesa" : "nessuna richiesta");
+
+    const visiteOggi = prenotazioni.filter(p => p.data_appuntamento === oggi && p.stato_visita === "Programmata");
+    imposta("kpiVisiteOggi", visiteOggi.length, elencoPazienti(visiteOggi));
+
+    // Visite programmate con data già arrivata: il referto si può (e si deve) emettere
+    const daRefertare = prenotazioni.filter(p => p.stato_visita === "Programmata" && p.data_appuntamento <= oggi);
+    imposta("kpiRefertiDaEmettere", daRefertare.length, elencoPazienti(daRefertare));
+
+    const prossima = prenotazioni
+        .filter(p => p.data_appuntamento > oggi && p.stato_visita === "Programmata")
+        .sort((a, b) => a.data_appuntamento.localeCompare(b.data_appuntamento))[0];
+    imposta("kpiProssimaVisitaMedico",
+        prossima ? formattaData(prossima.data_appuntamento) : "Nessuna",
+        prossima ? `${nomePaziente(prossima.id_paziente)} · ${nomePrestazione(prossima.id_prestazione)}` : "");
+}
+
 function renderGrafici(prenotazioni) {
     // Se la libreria non è stata caricata (es. senza connessione) la dashboard funziona comunque, senza grafici
     if (typeof Chart === "undefined") {
@@ -672,10 +704,14 @@ function renderMedicoPrenotazioni() {
                 </button>
             `;
         } else if (p.stato_visita === "Programmata") {
+            // Il referto si emette solo dal giorno della visita (stessa regola del backend)
+            const refertabile = p.data_appuntamento <= dataLocaleISO(new Date());
             azioniHtml = `
-                <button class="btn btn-primary btn-sm me-1" onclick="apriModaleReferto(${p.id_prenotazione})">
-                    <i class="bi bi-file-earmark-plus me-1"></i>Referto
-                </button>
+                <span title="${refertabile ? "" : "Disponibile dal giorno della visita"}">
+                    <button class="btn btn-primary btn-sm me-1" ${refertabile ? "" : "disabled"} onclick="apriModaleReferto(${p.id_prenotazione})">
+                        <i class="bi bi-file-earmark-plus me-1"></i>Referto
+                    </button>
+                </span>
                 <button class="btn btn-outline-danger btn-sm" title="Cancella appuntamento" onclick="aggiornaStatoVisita(${p.id_prenotazione}, 'Cancellata')">
                     <i class="bi bi-x-lg"></i>
                 </button>
