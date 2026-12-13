@@ -97,17 +97,17 @@ python -m http.server 5500 --directory frontend
 ```
 2. Effettua il login con gli account di test per controllare i flussi separati:
 
-    * 🧍🏻**Paziente:** consulta il catalogo, invia una nuova prenotazione (In attesa), filtra le prenotazioni per stato/data e controlla i referti.
+    * 🧍🏻**Paziente:** consulta il catalogo, invia una nuova prenotazione (In attesa) e può ritirarla finché non è confermata, filtra le prenotazioni, vede il riepilogo di pagamenti e prossima visita e controlla i referti.
     > 📄**Credenziali di un paziente di test:**\
     > indirizzo email: luca.verdi@email.it\
     > password: paziente123
 
-    * 🧑🏻‍⚕️**Medico:** gestisce gli appuntamenti (Programmata / Cancellata), emette il referto (con chiusura automatica a Completata) e usa i filtri.
+    * 🧑🏻‍⚕️**Medico:** gestisce gli appuntamenti (Programmata / Cancellata), emette il referto dal giorno della visita (con chiusura automatica a Completata), vede il riepilogo delle attività da svolgere e usa i filtri.
     > 📄**Credenziali di un medico di test:**\
     > indirizzo email: rossi@nexamedica.it\
     > password: medico123
 
-    * 👤**Admin:** controlla i KPI, gestisce i pagamenti (Da saldare → Saldato; le visite cancellate risultano Non dovuto se mai pagate, Da rimborsare → Rimborsato se già saldate) e consulta il catalogo.
+    * 👤**Admin:** controlla i KPI, gestisce i pagamenti (Da saldare → Saldato; le visite cancellate risultano Non dovuto se mai pagate, Da rimborsare → Rimborsato se già saldate) registra nuovi medici e gestisce il catalogo delle prestazioni (inserimento, modifica della tariffa, eliminazione se mai prenotate).
     > 📄**Credenziali di un amministratore di test:**\
     > indirizzo email: admin@nexamedica.it\
     > password: admin123
