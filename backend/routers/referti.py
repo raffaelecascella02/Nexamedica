@@ -8,7 +8,7 @@ import crud
 import models
 import schemas
 import servizi
-from dipendenze import DbSession, ha_ruolo, SoloAdmin, SoloMedico, MedicoOPaziente, QualsiasiRuolo
+from dipendenze import DbSession, ha_ruolo, SoloAdmin, SoloMedico, QualsiasiRuolo
 from documentazione import errori
 
 router = APIRouter(prefix="/referti", tags=["Referti"])
@@ -39,8 +39,8 @@ def lista_referti(
     return crud.get_referti(db, skip, amount)
 
 # Rotta per leggere un singolo referto tramite ID
-@router.get("/{id_referto}", response_model=schemas.RefertoResponse, summary="Dettaglio di un referto", responses=errori(401, 403, 404))
-def lista_referto_by_id(id_referto: int, db: DbSession, current_user: MedicoOPaziente):
+@router.get("/{id_referto}", response_model=schemas.RefertoResponse, summary="Dettaglio di un referto", description="L'amministratore vede qualsiasi referto, il medico quelli delle proprie visite, il paziente i propri.", responses=errori(401, 403, 404))
+def lista_referto_by_id(id_referto: int, db: DbSession, current_user: QualsiasiRuolo):
     db_referto = crud.get_referto(db, id_referto)
 
     if not db_referto:
@@ -55,8 +55,8 @@ def lista_referto_by_id(id_referto: int, db: DbSession, current_user: MedicoOPaz
     return db_referto
 
 # Rotta per leggere il referto associato a una specifica prenotazione
-@router.get("/prenotazione/{id_prenotazione}", response_model=schemas.RefertoResponse, summary="Referto di una prenotazione", responses=errori(401, 403, 404))
-def lista_referto_by_prenotazione(id_prenotazione: int, db: DbSession, current_user: MedicoOPaziente):
+@router.get("/prenotazione/{id_prenotazione}", response_model=schemas.RefertoResponse, summary="Referto di una prenotazione", description="Stesse regole di visibilità del dettaglio di un referto.", responses=errori(401, 403, 404))
+def lista_referto_by_prenotazione(id_prenotazione: int, db: DbSession, current_user: QualsiasiRuolo):
     db_prenotazione = crud.get_prenotazione(db, id_prenotazione)
     if not db_prenotazione:
         raise HTTPException(status_code=404, detail="ID prenotazione non presente a sistema.")

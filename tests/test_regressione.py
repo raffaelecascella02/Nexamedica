@@ -132,6 +132,8 @@ check("medico 2 legge referto altrui", c.get(f"/referti/{ref['id_referto']}", he
 check("medico 2 legge referto per prenotazione", c.get(f"/referti/prenotazione/{pv.id_prenotazione}", headers=M2).status_code, 403)
 check("medico 2 modifica referto altrui", c.patch(f"/referti/{ref['id_referto']}", headers=M2, json=dict(diagnosi="x")).status_code, 403)
 check("medico 2 referti per data", c.get(f"/referti/data/{oggi}", headers=M2).json(), [])
+check("admin legge un singolo referto", c.get(f"/referti/{ref['id_referto']}", headers=A).status_code, 200)
+check("admin legge il referto di una prenotazione", c.get(f"/referti/prenotazione/{pv.id_prenotazione}", headers=A).status_code, 200)
 check("medico titolare modifica il proprio referto", c.patch(f"/referti/{ref['id_referto']}", headers=M, json=dict(diagnosi="ok")).status_code, 200)
 check("admin elimina prenotazione refertata", c.delete(f"/prenotazioni/{pv.id_prenotazione}", headers=A).status_code, 409)
 check("paziente vede il proprio referto", len(c.get("/referti/", headers=P2).json()), 1)
