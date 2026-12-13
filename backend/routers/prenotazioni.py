@@ -64,21 +64,21 @@ def lista_prenotazioni_by_medico(id_medico: int, db: DbSession, current_user: Ad
     return crud.get_prenotazioni_by_medico(db, id_medico)
 
 # Rotta per l'inserimento di una prenotazione a DB
-@router.post("/", response_model=schemas.PrenotazioneResponse, status_code=201, summary="Creazione di una prenotazione", description="Data: almeno un giorno di preavviso, giorno feriale, entro un anno. Il medico deve avere la specializzazione richiesta dalla prestazione. Data di prenotazione e costo sono decisi dal server; se crea il paziente, la richiesta nasce *In attesa* e *Da saldare*.", responses=errori(400, 401, 403, 404))
+@router.post("/", response_model=schemas.PrenotazioneResponse, status_code=201, summary="Creazione di una prenotazione", description="Data: almeno un giorno di preavviso, giorno feriale, entro un anno. Il medico deve avere la specializzazione richiesta dalla prestazione. Data di prenotazione e costo sono decisi dal server; se crea il paziente, la richiesta nasce *In attesa* e *Da saldare*.", responses=errori(400, 401, 403, 404, 409))
 def create_prenotazione(prenotazione: schemas.PrenotazioneCreate, db: DbSession, current_user: AdminOPaziente):
     if ha_ruolo(current_user, models.RuoloUtente.paziente) and cast(int, current_user.id_account) != prenotazione.id_paziente:
         raise HTTPException(status_code=403, detail="Non puoi creare una prenotazione per un altro paziente.")
     
     if not crud.get_paziente(db, prenotazione.id_paziente):
-        raise HTTPException(status_code=404, detail="ID paziente non presente a sistema")
+        raise HTTPException(status_code=404, detail="ID paziente non presente a sistema.")
 
     db_medico = crud.get_medico(db, prenotazione.id_medico)
     if not db_medico:
-        raise HTTPException(status_code=404, detail="ID medico non presente a sistema")
+        raise HTTPException(status_code=404, detail="ID medico non presente a sistema.")
     
     db_prestazione = crud.get_prestazione(db, prenotazione.id_prestazione)
     if not db_prestazione:
-        raise HTTPException(status_code=404, detail="ID prestazione non presente a sistema")
+        raise HTTPException(status_code=404, detail="ID prestazione non presente a sistema.")
 
     servizi.prepara_nuova_prenotazione(db, prenotazione, db_medico, db_prestazione, current_user)
 

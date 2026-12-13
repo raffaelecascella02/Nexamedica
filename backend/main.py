@@ -1,12 +1,13 @@
 """
 Punto di ingresso dell'API Nexamedica: crea l'applicazione FastAPI, configura CORS e documentazione
-e registra un router per ciascuna risorsa. La logica delle rotte è nel pacchetto `routers/`,
+e registra un router per ciascuna risorsa. La configurazione (chiave JWT, origini CORS) è in `config.py`. La logica delle rotte è nel pacchetto `routers/`,
 le regole di dominio condivise in `servizi.py`.
 """
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 import models
+from config import CORS_ORIGINS
 from database import engine
 from documentazione import DESCRIZIONE_API, TAG_METADATA
 from routers import auth, medici, pazienti, prenotazioni, prestazioni, referti
@@ -22,12 +23,7 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://127.0.0.1:5500",
-        "http://localhost:5500",
-        "http://127.0.0.1:3000",
-        "http://localhost:3000",
-    ],
+    allow_origins=CORS_ORIGINS,  # lette da backend/.env (CORS_ORIGINS), con le origini di sviluppo come predefinite
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

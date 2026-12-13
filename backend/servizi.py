@@ -122,7 +122,7 @@ def prepara_nuova_prenotazione(db: Session, prenotazione: schemas.PrenotazioneCr
 
     if crud.get_prenotazione_duplicata(db, prenotazione.id_paziente, prenotazione.id_medico,
                                        prenotazione.id_prestazione, prenotazione.data_appuntamento):
-        raise HTTPException(status_code=400, detail="Prenotazione già presente per questa data.")
+        raise HTTPException(status_code=409, detail="Prenotazione già presente per questa data.")
 
     # Il luogo è il reparto del medico, salvo indicazione diversa dell'amministrazione
     if not prenotazione.luogo or ha_ruolo(current_user, models.RuoloUtente.paziente):
@@ -162,7 +162,7 @@ def verifica_emissione_referto(db: Session, db_prenotazione: models.Prenotazione
         raise HTTPException(status_code=400, detail="Puoi emettere un referto solo per una visita in stato 'Programmata'.")
 
     if crud.get_referto_by_id_prenotazione(db, cast(int, db_prenotazione.id_prenotazione)):
-        raise HTTPException(status_code=400, detail="Referto già presente per questa prenotazione.")
+        raise HTTPException(status_code=409, detail="Referto già presente per questa prenotazione.")
 
     if cast(date, db_prenotazione.data_appuntamento) > date.today():
         raise HTTPException(

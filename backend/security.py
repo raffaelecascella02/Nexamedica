@@ -1,25 +1,19 @@
-import os
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 import bcrypt
 import jwt
 from jwt.exceptions import InvalidTokenError
-from dotenv import load_dotenv
 from fastapi import Depends, HTTPException
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 
 import models
+from config import ACCESS_TOKEN_EXPIRE_MINUTES, SECRET_KEY
 from database import get_db
 
-# Carica eventuali variabili d'ambiente dal file .env
-load_dotenv()
-
-# Configurazione parametri JWT
-SECRET_KEY = os.getenv("SECRET_KEY", "nexamedica-dev-secret-key-cambia-in-prod-32bytes")
+# Algoritmo di firma dei token JWT (la chiave è letta da config.py)
 ALGORITHM = "HS256"
-ACCESS_TOKEN_EXPIRE_MINUTES = 60
 
 # Schema OAuth2 per l'estrazione del token Bearer dall'header Authorization (e pulsante Authorize su Swagger)
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="login")

@@ -85,7 +85,7 @@ def lista_referti_by_data(data_emissione: date, db: DbSession, current_user: Sol
     )
 
 # Rotta per creare un nuovo referto
-@router.post("/", response_model=schemas.RefertoResponse, status_code=201, summary="Emissione di un referto", description="Solo il medico titolare della prenotazione, solo dopo la data della visita e una sola volta per prenotazione. La data di emissione è quella del server; la visita passa a *Completata*.", responses=errori(400, 401, 403, 404))
+@router.post("/", response_model=schemas.RefertoResponse, status_code=201, summary="Emissione di un referto", description="Solo il medico titolare della prenotazione, solo dopo la data della visita e una sola volta per prenotazione. La data di emissione è quella del server; la visita passa a *Completata*.", responses=errori(400, 401, 403, 404, 409))
 def create_referto(referto: schemas.RefertoCreate, db: DbSession, current_user: SoloMedico):
     db_prenotazione = crud.get_prenotazione(db, referto.id_prenotazione)
     if not db_prenotazione:
