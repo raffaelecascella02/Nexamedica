@@ -28,7 +28,6 @@ SoloAdmin = Annotated[models.Account, Depends(security.require_roles(R.admin))]
 SoloMedico = Annotated[models.Account, Depends(security.require_roles(R.medico))]
 AdminOMedico = Annotated[models.Account, Depends(security.require_roles(R.admin, R.medico))]
 AdminOPaziente = Annotated[models.Account, Depends(security.require_roles(R.admin, R.paziente))]
-MedicoOPaziente = Annotated[models.Account, Depends(security.require_roles(R.medico, R.paziente))]
 QualsiasiRuolo = Annotated[models.Account, Depends(security.require_roles(R.admin, R.medico, R.paziente))]
 
 
