@@ -173,11 +173,31 @@ async function apiFetch(endpoint, options = {}) {
     return data;
 }
 
+// Mostra un messaggio all'utente. Se l'errore nasce in una finestra aperta (modulo), compare dentro la finestra,
+// accanto ai campi da correggere; altrimenti in cima alla pagina, che viene portata in vista.
 function showAlert(message, type = "danger") {
+    const corpoModale = document.querySelector(".modal.show .modal-body");
+    if (corpoModale && type === "danger") {
+        let box = corpoModale.querySelector(".alert-modale");
+        if (!box) {
+            box = document.createElement("div");
+            box.setAttribute("role", "alert");
+            corpoModale.prepend(box);
+        }
+        box.textContent = message;
+        box.className = "alert alert-danger alert-modale";
+        return;
+    }
     const box = document.getElementById("dashboardAlert");
     box.textContent = message;
     box.className = `alert alert-${type}`;
+    box.scrollIntoView({ behavior: "smooth", block: "center" });
 }
+
+// All'apertura di una finestra si tolgono gli errori rimasti dal tentativo precedente
+document.addEventListener("show.bs.modal", e => {
+    e.target.querySelectorAll(".alert-modale").forEach(box => box.remove());
+});
 
 function getBadgeClass(stato) {
     switch (stato) {
@@ -341,6 +361,18 @@ document.getElementById("prenotazioneForm").addEventListener("submit", async (e)
     }
 });
 
+// Ritiro di una richiesta ancora "In attesa" (Paziente): dopo la conferma del medico la visita si può solo cancellare
+async function ritiraPrenotazione(idPrenotazione) {
+    if (!confirm(`Vuoi ritirare la richiesta #${idPrenotazione}? Verrà eliminata.`)) return;
+    try {
+        await apiFetch(`/prenotazioni/${idPrenotazione}`, { method: "DELETE" });
+        showAlert(`Richiesta #${idPrenotazione} ritirata.`, "success");
+        await loadPazienteData();
+    } catch (err) {
+        showAlert(`Errore nel ritiro della richiesta: ${err.message}`);
+    }
+}
+
 // ==================== VISTA MEDICO ====================
 
 async function loadMedicoData() {
@@ -465,15 +497,38 @@ async function loadAdminData() {
         renderAdminPrenotazioni();
         renderGrafici(prenotazioni);
 
-        // 3. Catalogo Prestazioni
+        // 3. Medici
+        document.getElementById("adminMediciBody").innerHTML = medici.length
+            ? [...medici].sort((a, b) => a.cognome.localeCompare(b.cognome)).map(m => `
+                <tr>
+                    <td>Dr. ${esc(m.nome)} ${esc(m.cognome)}</td>
+                    <td>${esc(m.matricola)}</td>
+                    <td><span class="badge bg-light text-dark border">${esc(m.specializzazione)}</span></td>
+                    <td>${esc(m.reparto)}</td>
+                    <td>${esc(m.email)}</td>
+                </tr>
+            `).join("")
+            : `<tr><td colspan="5" class="text-center text-muted py-3">Nessun medico registrato.</td></tr>`;
+
+        // 4. Catalogo Prestazioni, con modifica ed eliminazione
+        prestazioniCache = prestazioni;
         const catBody = document.getElementById("adminCatalogoBody");
         catBody.innerHTML = prestazioni.map(pr => `
             <tr>
                 <td>${esc(pr.nome_visita)}</td>
                 <td><span class="badge bg-light text-dark border">${esc(pr.specializzazione)}</span></td>
                 <td>€ ${Number(pr.costo_base).toFixed(2)}</td>
+                <td>
+                    <button class="btn btn-outline-primary btn-sm me-1" title="Modifica" onclick="apriModalePrestazione(${pr.id_prestazione})"><i class="bi bi-pencil"></i></button>
+                    <button class="btn btn-outline-danger btn-sm" title="Elimina" onclick="eliminaPrestazione(${pr.id_prestazione})"><i class="bi bi-trash"></i></button>
+                </td>
             </tr>
         `).join("");
+
+        // Specializzazioni già note, suggerite nei moduli: evitano varianti come "cardiologia" e "Cardiologia"
+        const specializzazioni = [...new Set([...prestazioni, ...medici].map(x => x.specializzazione))].sort();
+        document.getElementById("elencoSpecializzazioni").innerHTML =
+            specializzazioni.map(s => `<option value="${esc(s)}"></option>`).join("");
 
     } catch (err) {
         showAlert(`Errore nel caricamento dell'area admin: ${err.message}`);
@@ -491,6 +546,76 @@ async function aggiornaPagamento(idPrenotazione, nuovoStato) {
         await loadAdminData();
     } catch (err) {
         showAlert(`Errore aggiornamento pagamento: ${err.message}`);
+    }
+}
+
+// Registrazione di un nuovo medico (Admin)
+document.getElementById("medicoForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const valore = id => document.getElementById(id).value.trim();
+    const payload = {
+        ruolo: "medico",
+        nome: valore("medicoNome"),
+        cognome: valore("medicoCognome"),
+        matricola: valore("medicoMatricola"),
+        specializzazione: valore("medicoSpecializzazione"),
+        reparto: valore("medicoReparto"),
+        email: valore("medicoEmail"),
+        password: document.getElementById("medicoPassword").value
+    };
+    try {
+        await apiFetch("/medici/", { method: "POST", body: JSON.stringify(payload) });
+        bootstrap.Modal.getInstance(document.getElementById("nuovoMedicoModal")).hide();
+        e.target.reset();
+        showAlert(`Medico ${payload.nome} ${payload.cognome} registrato.`, "success");
+        await loadAdminData();
+    } catch (err) {
+        showAlert(`Errore nella registrazione del medico: ${err.message}`);
+    }
+});
+
+// Apre la modale del catalogo: vuota per una nuova prestazione, compilata per una modifica
+function apriModalePrestazione(idPrestazione = null) {
+    const prestazione = prestazioniCache.find(pr => pr.id_prestazione === idPrestazione);
+    document.getElementById("prestazioneModalTitolo").textContent = prestazione ? "Modifica prestazione" : "Nuova prestazione";
+    document.getElementById("prestazioneId").value = prestazione ? prestazione.id_prestazione : "";
+    document.getElementById("prestazioneNome").value = prestazione ? prestazione.nome_visita : "";
+    document.getElementById("prestazioneSpecializzazione").value = prestazione ? prestazione.specializzazione : "";
+    document.getElementById("prestazioneCosto").value = prestazione ? prestazione.costo_base : "";
+    bootstrap.Modal.getOrCreateInstance(document.getElementById("prestazioneModal")).show();
+}
+
+document.getElementById("prestazioneForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const id = document.getElementById("prestazioneId").value;
+    const payload = {
+        nome_visita: document.getElementById("prestazioneNome").value.trim(),
+        specializzazione: document.getElementById("prestazioneSpecializzazione").value.trim(),
+        costo_base: Number(document.getElementById("prestazioneCosto").value)
+    };
+    try {
+        await apiFetch(id ? `/prestazioni/${id}` : "/prestazioni/", {
+            method: id ? "PATCH" : "POST",
+            body: JSON.stringify(payload)
+        });
+        bootstrap.Modal.getInstance(document.getElementById("prestazioneModal")).hide();
+        showAlert(id ? "Prestazione aggiornata." : "Prestazione aggiunta al catalogo.", "success");
+        await loadAdminData();
+    } catch (err) {
+        showAlert(`Errore nel salvataggio della prestazione: ${err.message}`);
+    }
+});
+
+// Eliminazione dal catalogo: il backend la blocca (409) se la prestazione è già stata prenotata
+async function eliminaPrestazione(idPrestazione) {
+    const nome = nomePrestazione(idPrestazione);
+    if (!confirm(`Eliminare "${nome}" dal catalogo?`)) return;
+    try {
+        await apiFetch(`/prestazioni/${idPrestazione}`, { method: "DELETE" });
+        showAlert(`"${nome}" eliminata dal catalogo.`, "success");
+        await loadAdminData();
+    } catch (err) {
+        showAlert(`Eliminazione non riuscita: ${err.message}`);
     }
 }
 
@@ -663,7 +788,7 @@ function renderPazientePrenotazioni() {
     const prenBody = document.getElementById("pazientePrenotazioniBody");
 
     if (!filtrate.length) {
-        prenBody.innerHTML = `<tr><td colspan="8" class="text-center text-muted py-3">Nessuna prenotazione trovata con i filtri selezionati.</td></tr>`;
+        prenBody.innerHTML = `<tr><td colspan="9" class="text-center text-muted py-3">Nessuna prenotazione trovata con i filtri selezionati.</td></tr>`;
         return;
     }
 
@@ -677,6 +802,9 @@ function renderPazientePrenotazioni() {
             <td><span class="badge ${getBadgeClass(p.stato_visita)}">${p.stato_visita}</span></td>
             <td>${renderPagamentoCell(p)}</td>
             <td>${renderCostoCell(p)}</td>
+            <td>${p.stato_visita === "In attesa"
+                ? `<button class="btn btn-outline-danger btn-sm" onclick="ritiraPrenotazione(${p.id_prenotazione})"><i class="bi bi-x-lg me-1"></i>Ritira</button>`
+                : `<span class="text-muted small">—</span>`}</td>
         </tr>
     `).join("");
 }
