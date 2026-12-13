@@ -172,6 +172,38 @@
                 <h4 class="fw-bold mb-0">Area Medico</h4>
             </div>
 
+            <!-- Riepilogo del lavoro: cosa c'è da fare oggi e cosa è rimasto indietro -->
+            <div class="row g-3 mb-4">
+                <div class="col-6 col-md-3">
+                    <div class="card shadow-sm border-0 text-center p-3 h-100">
+                        <div class="text-muted small">Da confermare</div>
+                        <div id="kpiDaConfermare" class="fs-4 fw-bold text-warning">-</div>
+                        <div id="kpiDaConfermareDettaglio" class="small text-muted"></div>
+                    </div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="card shadow-sm border-0 text-center p-3 h-100">
+                        <div class="text-muted small">Visite di oggi</div>
+                        <div id="kpiVisiteOggi" class="fs-4 fw-bold text-primary">-</div>
+                        <div id="kpiVisiteOggiDettaglio" class="small text-muted"></div>
+                    </div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="card shadow-sm border-0 text-center p-3 h-100">
+                        <div class="text-muted small">Referti da emettere</div>
+                        <div id="kpiRefertiDaEmettere" class="fs-4 fw-bold text-danger">-</div>
+                        <div id="kpiRefertiDaEmettereDettaglio" class="small text-muted"></div>
+                    </div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="card shadow-sm border-0 text-center p-3 h-100">
+                        <div class="text-muted small">Prossima visita</div>
+                        <div id="kpiProssimaVisitaMedico" class="fs-4 fw-bold text-secondary">-</div>
+                        <div id="kpiProssimaVisitaMedicoDettaglio" class="small text-muted"></div>
+                    </div>
+                </div>
+            </div>
+
             <!-- Appuntamenti assegnati -->
             <div class="card shadow-sm border-0 mb-4">
                 <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
