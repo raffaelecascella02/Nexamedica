@@ -14,15 +14,22 @@ from documentazione import errori
 router = APIRouter(prefix="/pazienti", tags=["Pazienti"])
 
 # Rotta per leggere tutti i pazienti inseriti
-@router.get("/", response_model=list[schemas.PazienteResponse], summary="Elenco dei pazienti", responses=errori(401, 403))
+@router.get("/", response_model=list[schemas.PazienteResponse], summary="Elenco dei pazienti", description="L'amministratore vede tutti i pazienti, il medico solo quelli che hanno almeno una prenotazione con lui.", responses=errori(401, 403))
 def lista_pazienti(db: DbSession, current_user: AdminOMedico):
+    if ha_ruolo(current_user, models.RuoloUtente.medico):
+        propri = db.query(models.Prenotazione.id_paziente).filter(models.Prenotazione.id_medico == current_user.id_account)
+        return db.query(models.Paziente).filter(models.Paziente.id_paziente.in_(propri)).all()
     return crud.get_pazienti(db)
 
 # Rotta per leggere i dati di un paziente da DB
-@router.get("/{id_paziente}", response_model=schemas.PazienteResponse, summary="Dettaglio di un paziente", responses=errori(401, 403, 404))
+@router.get("/{id_paziente}", response_model=schemas.PazienteResponse, summary="Dettaglio di un paziente", description="Il paziente vede solo i propri dati, il medico solo quelli dei propri pazienti.", responses=errori(401, 403, 404))
 def lista_paziente_by_id(id_paziente: int, db: DbSession, current_user: QualsiasiRuolo):
     if ha_ruolo(current_user, models.RuoloUtente.paziente) and cast(int, current_user.id_account) != id_paziente:
         raise HTTPException(status_code=403, detail="Non puoi visualizzare i dati di un altro paziente.")
+
+    if ha_ruolo(current_user, models.RuoloUtente.medico) and not db.query(models.Prenotazione).filter(
+            models.Prenotazione.id_paziente == id_paziente, models.Prenotazione.id_medico == current_user.id_account).first():
+        raise HTTPException(status_code=403, detail="Non puoi visualizzare i dati di un paziente che non ha prenotazioni con te.")
 
     db_paziente = crud.get_paziente(db, id_paziente)
 

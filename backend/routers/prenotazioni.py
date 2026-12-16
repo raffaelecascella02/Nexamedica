@@ -29,7 +29,7 @@ def lista_prenotazioni(
     return crud.get_prenotazioni(db)
 
 # Rotta per leggere i dati di una singola prenotazione presente a DB
-@router.get("/{id_prenotazione}", response_model=schemas.PrenotazioneResponse, summary="Dettaglio di una prenotazione", responses=errori(401, 403, 404))
+@router.get("/{id_prenotazione}", response_model=schemas.PrenotazioneResponse, summary="Dettaglio di una prenotazione", description="Il paziente vede le proprie prenotazioni, il medico quelle con lui, l'amministratore tutte.", responses=errori(401, 403, 404))
 def lista_prenotazione_by_id(id_prenotazione: int, db: DbSession, current_user: QualsiasiRuolo):
     db_prenotazione = crud.get_prenotazione(db, id_prenotazione)
 
@@ -38,11 +38,14 @@ def lista_prenotazione_by_id(id_prenotazione: int, db: DbSession, current_user: 
 
     if ha_ruolo(current_user, models.RuoloUtente.paziente) and cast(int, db_prenotazione.id_paziente) != cast(int, current_user.id_account):
         raise HTTPException(status_code=403, detail="Non puoi visualizzare la prenotazione di un altro paziente.")
-    
+
+    if ha_ruolo(current_user, models.RuoloUtente.medico) and cast(int, db_prenotazione.id_medico) != cast(int, current_user.id_account):
+        raise HTTPException(status_code=403, detail="Non puoi visualizzare la prenotazione di un altro medico.")
+
     return db_prenotazione
 
 # Rotta per leggere tutte le prenotazioni di un singolo paziente
-@router.get("/paziente/{id_paziente}", response_model=list[schemas.PrenotazioneResponse], summary="Prenotazioni di un paziente", responses=errori(401, 403, 404))
+@router.get("/paziente/{id_paziente}", response_model=list[schemas.PrenotazioneResponse], summary="Prenotazioni di un paziente", description="Al medico vengono restituite solo le prenotazioni del paziente fatte con lui.", responses=errori(401, 403, 404))
 def lista_prenotazioni_by_paziente(id_paziente: int, db: DbSession, current_user: QualsiasiRuolo):
     if ha_ruolo(current_user, models.RuoloUtente.paziente) and cast(int, current_user.id_account) != id_paziente:
         raise HTTPException(status_code=403, detail="Non puoi visualizzare la prenotazione di un altro paziente.")
@@ -50,7 +53,11 @@ def lista_prenotazioni_by_paziente(id_paziente: int, db: DbSession, current_user
     if not crud.get_paziente(db, id_paziente):
         raise HTTPException(status_code=404, detail="ID paziente non presente a sistema.")
 
-    return crud.get_prenotazioni_by_paziente(db, id_paziente)
+    prenotazioni = crud.get_prenotazioni_by_paziente(db, id_paziente)
+    if ha_ruolo(current_user, models.RuoloUtente.medico):
+        # il medico vede solo le prenotazioni del paziente fatte con lui
+        return [p for p in prenotazioni if cast(int, p.id_medico) == cast(int, current_user.id_account)]
+    return prenotazioni
 
 # Rotta per leggere tutte le prenotazioni di un singolo medico
 @router.get("/medico/{id_medico}", response_model=list[schemas.PrenotazioneResponse], summary="Prenotazioni di un medico", responses=errori(401, 403, 404))

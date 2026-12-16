@@ -8,20 +8,15 @@ import crud
 import models
 import schemas
 import servizi
-from dipendenze import DbSession, ha_ruolo, SoloAdmin, SoloMedico, QualsiasiRuolo
+from dipendenze import DbSession, ha_ruolo, SoloMedico, PazienteOMedico
 from documentazione import errori
 
 router = APIRouter(prefix="/referti", tags=["Referti"])
 
-# Rotta per leggere tutti i referti presenti a sistema (con paginazione)
-@router.get("/", response_model=list[schemas.RefertoResponse], summary="Elenco dei referti visibili all'utente", description="L'amministratore vede tutti i referti, il medico quelli delle proprie visite, il paziente i propri.", responses=errori(401, 403))
-def lista_referti(
-    db: DbSession,
-    current_user: QualsiasiRuolo,
-    skip: int = 0,
-    amount: int = 100,
-    ):
-
+# Rotta per leggere i referti visibili all'utente: il paziente vede i propri, il medico quelli delle proprie visite.
+# L'amministratore non ha accesso ai contenuti clinici (minimizzazione dei dati, GDPR art. 5 e 9).
+@router.get("/", response_model=list[schemas.RefertoResponse], summary="Elenco dei referti visibili all'utente", description="Il paziente vede i propri referti, il medico quelli delle proprie visite. L'amministratore non ha accesso ai contenuti clinici.", responses=errori(401, 403))
+def lista_referti(db: DbSession, current_user: PazienteOMedico):
     if ha_ruolo(current_user, models.RuoloUtente.paziente):
         return (
             db.query(models.Referto)
@@ -29,18 +24,16 @@ def lista_referti(
             .filter(models.Prenotazione.id_paziente == current_user.id_account)
             .all()
         )
-    if ha_ruolo(current_user, models.RuoloUtente.medico):
-        return (
-            db.query(models.Referto)
-            .join(models.Prenotazione)
-            .filter(models.Prenotazione.id_medico == current_user.id_account)
-            .all()
-        )
-    return crud.get_referti(db, skip, amount)
+    return (
+        db.query(models.Referto)
+        .join(models.Prenotazione)
+        .filter(models.Prenotazione.id_medico == current_user.id_account)
+        .all()
+    )
 
 # Rotta per leggere un singolo referto tramite ID
-@router.get("/{id_referto}", response_model=schemas.RefertoResponse, summary="Dettaglio di un referto", description="L'amministratore vede qualsiasi referto, il medico quelli delle proprie visite, il paziente i propri.", responses=errori(401, 403, 404))
-def lista_referto_by_id(id_referto: int, db: DbSession, current_user: QualsiasiRuolo):
+@router.get("/{id_referto}", response_model=schemas.RefertoResponse, summary="Dettaglio di un referto", description="Il paziente vede i propri referti, il medico quelli delle proprie visite. L'amministratore non ha accesso ai contenuti clinici.", responses=errori(401, 403, 404))
+def lista_referto_by_id(id_referto: int, db: DbSession, current_user: PazienteOMedico):
     db_referto = crud.get_referto(db, id_referto)
 
     if not db_referto:
@@ -56,7 +49,7 @@ def lista_referto_by_id(id_referto: int, db: DbSession, current_user: QualsiasiR
 
 # Rotta per leggere il referto associato a una specifica prenotazione
 @router.get("/prenotazione/{id_prenotazione}", response_model=schemas.RefertoResponse, summary="Referto di una prenotazione", description="Stesse regole di visibilità del dettaglio di un referto.", responses=errori(401, 403, 404))
-def lista_referto_by_prenotazione(id_prenotazione: int, db: DbSession, current_user: QualsiasiRuolo):
+def lista_referto_by_prenotazione(id_prenotazione: int, db: DbSession, current_user: PazienteOMedico):
     db_prenotazione = crud.get_prenotazione(db, id_prenotazione)
     if not db_prenotazione:
         raise HTTPException(status_code=404, detail="ID prenotazione non presente a sistema.")
@@ -113,12 +106,4 @@ def update_referto(id_referto: int, dati_aggiornamento: schemas.RefertoUpdate, d
     servizi.verifica_titolarita_medico(db, current_user, cast(int, db_referto.id_prenotazione))
     return crud.update_referto(db, id_referto, dati_aggiornamento)
 
-# Rotta per cancellare un referto a sistema
-@router.delete("/{id_referto}", response_model=schemas.RefertoResponse, summary="Eliminazione di un referto", responses=errori(401, 403, 404))
-def delete_referto(id_referto: int, db: DbSession, current_user: SoloAdmin):
-    db_referto = crud.delete_referto(db, id_referto)
-
-    if not db_referto:
-        raise HTTPException(status_code=404, detail="ID referto non presente a sistema.")
-
-    return db_referto
+# I referti non si eliminano: fanno parte della documentazione clinica e una visita Completata deve sempre averne uno.
