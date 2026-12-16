@@ -308,9 +308,6 @@ def create_referto(db: Session, referto: schemas.RefertoCreate):
     return db_referto
 
 # READ
-def get_referti(db: Session, skip: int = 0, amount: int = 100):
-    return db.query(models.Referto).offset(skip).limit(amount).all()
-
 def get_referto(db: Session, referto_id: int):
     return db.query(models.Referto).filter(models.Referto.id_referto == referto_id).first()
 
@@ -336,12 +333,4 @@ def update_referto(db: Session, referto_id: int, dati_aggiornamento: schemas.Ref
     return db_referto
 
 # DELETE
-def delete_referto(db: Session, referto_id: int):
-    db_referto = get_referto(db, referto_id)
-
-    if db_referto:
-        db.delete(db_referto)
-        db.commit()
-
-    return db_referto
 #endregion
